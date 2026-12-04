@@ -129,48 +129,6 @@ body {
 }
 
 /*
- * The composer filling the window. The chat is hidden rather than unmounted, so
- * the transcript keeps its scroll position, its open cards and its walk, and the
- * only thing that changes is which row of the grid has the room.
- */
-.app.composer-fullscreen {
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.app.composer-fullscreen .workspace {
-  display: none;
-}
-
-.app.composer-fullscreen .composer-slot {
-  grid-row: 2;
-  min-height: 0;
-}
-
-.app.composer-fullscreen .composer {
-  height: 100%;
-}
-
-.app.composer-fullscreen .composer-row {
-  flex: 1;
-  min-height: 0;
-  align-items: stretch;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.app.composer-fullscreen .composer-field {
-  height: 100%;
-}
-
-.app.composer-fullscreen .composer-host {
-  height: 100%;
-  max-height: none;
-}
-
-.app.composer-fullscreen .send {
-  display: none;
-}
-
-/*
  * The window bar: the application's own, because the window draws no
  * decorations of its own. It wears the colour this instance claimed, which is
  * what tells one window from another, and everything on it is written in the
@@ -2883,16 +2841,6 @@ body {
   font-size: 0.929em;
 }
 
-/* A plan reads as prose, not as the tool input a permission card shows. */
-.dialog-code.plan pre {
-  color: var(--text);
-  font-family: var(--font-ui);
-  font-size: 13px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  max-height: 320px;
-}
-
 /* The CLI's predicted next prompt, offered above the composer. */
 .suggestion-chip {
   display: flex;
@@ -3116,4 +3064,50 @@ body {
   .session-agent {
     display: none;
   }
+}
+
+/*
+ * The composer filling the window. The chat is hidden rather than unmounted, so
+ * the transcript keeps its scroll position, its open cards and its walk, and the
+ * only thing that changes is which row of the grid has the room.
+ *
+ * These overrides come after the rules they refine, which is also where their
+ * specificity belongs: each one names the element more precisely than the base
+ * rule does, so it wins without needing to be ordered ahead of it.
+ */
+.app.composer-fullscreen {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app.composer-fullscreen .workspace {
+  display: none;
+}
+
+.app.composer-fullscreen .composer-slot {
+  grid-row: 2;
+  min-height: 0;
+}
+
+.app.composer-fullscreen .composer {
+  height: 100%;
+}
+
+.app.composer-fullscreen .composer-row {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.composer-fullscreen .composer-field {
+  height: 100%;
+}
+
+.app.composer-fullscreen .composer-host {
+  height: 100%;
+  max-height: none;
+}
+
+.app.composer-fullscreen .send {
+  display: none;
 }

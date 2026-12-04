@@ -16,6 +16,7 @@ const tool = (
   description: "",
   detail: "pnpm test",
   input: "{}",
+  filePath: null,
   result: "",
   status,
   hooks: [],

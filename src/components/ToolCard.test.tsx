@@ -22,6 +22,7 @@ const base: Omit<ToolCardProps, "id"> = {
   description: "",
   detail: "ls -la",
   input: '{"command":"ls -la"}',
+  filePath: null,
   result: "",
   status: "ok",
   hooks: [],
@@ -62,7 +63,8 @@ describe("ToolCard", () => {
         {...base}
         name="Edit"
         detail="App.tsx"
-        input={'{"file_path":"D:\\\\apps\\\\terminice\\\\src\\\\App.tsx"}'}
+        input=""
+        filePath={"D:\\apps\\terminice\\src\\App.tsx"}
         result={"@@ -1,1 +1,1 @@\n-const a = 1;\n+const b = 1;"}
       />,
     );
@@ -159,8 +161,8 @@ describe("ToolCard", () => {
     expect(container.querySelector(".tool-card.open")).not.toBeNull();
     expect(screen.getByText("Input")).toBeInTheDocument();
     expect(screen.getByText("Output")).toBeInTheDocument();
-    expect(screen.getByText('{"command":"ls -la"}')).toBeInTheDocument();
-    expect(screen.getByText(/line 5/)).toBeInTheDocument();
+    expect(container.querySelector(".tool-body code")).toHaveTextContent('{"command":"ls -la"}');
+    expect(container.querySelector(".tool-body")).toHaveTextContent(/line 5/);
     expect(summary()).toHaveTextContent("hide");
   });
 
@@ -180,6 +182,76 @@ describe("ToolCard", () => {
     await user.click(summary());
 
     expect(screen.queryByRole("button", { name: "Expand Bash output" })).toBeNull();
+  });
+
+  it("highlights a command as shell", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Harness {...base} input="if true; then echo hi; fi" result="" />);
+
+    await user.click(summary());
+
+    expect(container.querySelector(".tool-body .hljs-keyword")).toHaveTextContent("if");
+  });
+
+  it("highlights a PowerShell command as PowerShell", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <Harness
+        {...base}
+        name="PowerShell"
+        detail="Get-ChildItem"
+        input="Get-ChildItem -Path ."
+        result=""
+      />,
+    );
+
+    await user.click(summary());
+
+    expect(container.querySelector(".tool-body .hljs-built_in")).toHaveTextContent("Get-ChildItem");
+  });
+
+  it("highlights the content a write names in its file's language", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <Harness
+        {...base}
+        name="Write"
+        detail="app.ts"
+        input="const a = 1;"
+        filePath="src/app.ts"
+        result="done"
+      />,
+    );
+
+    await user.click(summary());
+
+    expect(container.querySelector(".tool-body .hljs-keyword")).toHaveTextContent("const");
+  });
+
+  it("highlights the file a read returned", () => {
+    const { container } = render(
+      <Harness
+        {...base}
+        name="Read"
+        detail="app.ts"
+        input="src/app.ts"
+        filePath="src/app.ts"
+        result="const a = 1;"
+      />,
+    );
+
+    expect(container.querySelector(".tool-preview .hljs-keyword")).toHaveTextContent("const");
+  });
+
+  it("draws an input plain when there is no language to draw it in", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <Harness {...base} name="SomeMcpTool" input="const a = 1;" result="done" />,
+    );
+
+    await user.click(summary());
+
+    expect(container.querySelector(".tool-body .hljs-keyword")).toBeNull();
   });
 
   it("shows a chip for every hook that ran around the call", () => {

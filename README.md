@@ -13,12 +13,14 @@ Markdown, with a rich composer that writes the Markdown for you.
   per-turn streaming, and a running session cost.
 - **Approvals in the GUI** — anything Claude wants to do that needs permission arrives as
   a card with Allow / Always / Deny. Interactive questions arrive as cards with buttons
-  and tick boxes, and `n` opens a notes pane beside a choice, which is sent with the
-  answer. In the notes pane Enter sends and `Ctrl+Enter` starts a new line — the *Enter
-  key* setting is about the composer, not about answering a question.
+  and tick boxes; choosing an option selects it, and the button at the foot of the card
+  sends the answers. `n` opens a notes pane beside a choice, which is sent with the
+  answer. In the notes pane Enter chooses the focused option and `Ctrl+Enter` starts a new
+  line — the *Enter key* setting is about the composer, not about answering a question.
 - **Tool calls you can open** — every call shows the command and the first couple of lines
   it printed; expanding it reveals the exact input, the whole output and any hook that ran
-  around it. Cards take a focus ring, by keyboard or mouse, and **Expand all** opens every
+  around it, with inputs and file output drawn in the file's own syntax. Cards take a focus
+  ring, by keyboard or mouse, and **Expand all** opens every
   one at once. A call that changed a file shows its patch with the additions and removals
   tinted, the old lines beside the new ones wherever the card is wide enough for two
   columns and one column where it is not — and *Edit diffs* in the settings can ask for one
@@ -31,9 +33,9 @@ Markdown, with a rich composer that writes the Markdown for you.
   collapsed to its opening line. While a turn is still running, the wait shows how many
   reasoning tokens have been spent so far.
 - **Plans get their own approval** — leaving plan mode is not a generic tool approval. The
-  card shows the plan itself, with *Start on this plan* and *Keep planning*; declining
-  says why, so Claude revises rather than retries. While a plan is waiting, it is also
-  shown beside the transcript — see [Reading a plan](#reading-a-plan).
+  plan is shown in its own pane beside the transcript rather than repeated in the card, which
+  offers *Start on this plan* and *Keep planning*; declining says why, so Claude revises
+  rather than retries. See [Reading a plan](#reading-a-plan).
 - **One window, told apart from the others** — every instance wears its own pastel window
   bar and names itself after its session, so several open at once are not a guessing game.
   See [The window bar](#the-window-bar).

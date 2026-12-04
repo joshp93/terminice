@@ -113,13 +113,33 @@ describe("readPrompt plan prompts", () => {
     expect(prompt.plan).toBe("## Plan\n1. Do the thing");
   });
 
-  it("ignores any plan text carried in the tool input", () => {
+  it("takes the plan text from the tool input when it carries one", () => {
     const prompt = asPlan(
       readPrompt(
         inbound("can_use_tool", { tool_name: "ExitPlanMode", input: { plan: "from input" } }),
       ),
     );
-    expect(prompt.plan).toBe("");
+    expect(prompt.plan).toBe("from input");
+  });
+
+  it("prefers the plan the tool input carries over the reply", () => {
+    const prompt = asPlan(
+      readPrompt(
+        inbound("can_use_tool", { tool_name: "ExitPlanMode", input: { plan: "from input" } }),
+        "from the reply",
+      ),
+    );
+    expect(prompt.plan).toBe("from input");
+  });
+
+  it("falls back to the reply when the input carries no plan", () => {
+    const prompt = asPlan(
+      readPrompt(
+        inbound("can_use_tool", { tool_name: "ExitPlanMode", input: {} }),
+        "from the reply",
+      ),
+    );
+    expect(prompt.plan).toBe("from the reply");
   });
 
   it("falls back to an empty input object when the input is not one", () => {
@@ -299,7 +319,7 @@ describe("readPrompt permission prompts", () => {
       toolName: "Bash",
       title: "ls",
       toolUseId: "tu-3",
-      body: '{\n  "command": "ls"\n}',
+      body: "ls",
       rawInput: { command: "ls" },
       choices: [
         { id: "allow", label: "Allow" },

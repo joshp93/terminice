@@ -88,7 +88,7 @@ const planRequest: InboundRequest = {
     subtype: "can_use_tool",
     tool_name: "ExitPlanMode",
     tool_use_id: "tool-plan",
-    input: { plan: "DECOY sitting in the tool input" },
+    input: {},
   },
 };
 
@@ -207,11 +207,38 @@ describe("keyboard control of a card", () => {
 });
 
 describe("a question card", () => {
-  it("answers a single-select question as soon as an option is chosen", () => {
+  it("selects an option without sending, and sends with the button", () => {
     const onResolve = vi.fn();
     render(<DialogCard prompt={questionPrompt(singleSelect)} onResolve={onResolve} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Postgres/ }));
+
+    expect(onResolve).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Postgres/ })).toHaveClass("selected");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
+
+    expect(onResolve).toHaveBeenCalledWith({
+      kind: "question",
+      answers: { "Which database?": "Postgres" },
+      annotations: {},
+    });
+  });
+
+  it("sends an option chosen from the keyboard only when the button is reached", () => {
+    const onResolve = vi.fn();
+    render(<DialogCard prompt={questionPrompt(singleSelect)} onResolve={onResolve} />);
+
+    fireEvent.keyDown(document, { key: "Enter" });
+
+    expect(onResolve).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /Postgres/ })).toHaveClass("selected");
+
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    fireEvent.keyDown(document, { key: "ArrowDown" });
+    fireEvent.keyDown(document, { key: "Enter" });
+    fireEvent.keyDown(document, { key: "Enter" });
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -275,14 +302,15 @@ describe("a question card", () => {
     ).not.toBeDisabled();
   });
 
-  it("waits until every question has an answer before resolving", () => {
+  it("waits until every question has an answer before the button sends", () => {
     const onResolve = vi.fn();
     render(<DialogCard prompt={questionPrompt(twoQuestions)} onResolve={onResolve} />);
 
     fireEvent.click(screen.getByRole("button", { name: "A1" }));
-    expect(onResolve).not.toHaveBeenCalled();
-
     fireEvent.click(screen.getByRole("button", { name: "B1" }));
+
+    expect(onResolve).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -301,6 +329,7 @@ describe("a question card", () => {
       "use the pool",
     );
     fireEvent.click(screen.getByRole("button", { name: /Postgres/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -326,7 +355,7 @@ describe("a question card", () => {
     expect(screen.getByRole("button", { name: "Bash" })).not.toHaveClass("selected");
   });
 
-  it("keeps space out of a single-select question, where it would answer outright", () => {
+  it("leaves space alone on a single-select question, which has no box to tick", () => {
     const onResolve = vi.fn();
     render(<DialogCard prompt={questionPrompt(singleSelect)} onResolve={onResolve} />);
 
@@ -450,6 +479,9 @@ describe("answering in your own words", () => {
 
     await userEvent.type(box(), "SQL Server, if you must");
     fireEvent.keyDown(box(), { key: "Enter" });
+    expect(onResolve).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -463,7 +495,8 @@ describe("answering in your own words", () => {
     render(<DialogCard prompt={questionPrompt(singleSelect)} onResolve={onResolve} />);
     reachTypedRow();
 
-    fireEvent.keyDown(document, { key: "Enter" });
+    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose an option for each question" }));
 
     expect(onResolve).not.toHaveBeenCalled();
   });
@@ -474,7 +507,7 @@ describe("answering in your own words", () => {
     reachTypedRow();
 
     await userEvent.type(box(), "   ");
-    fireEvent.keyDown(box(), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose an option for each question" }));
 
     expect(onResolve).not.toHaveBeenCalled();
   });
@@ -544,6 +577,7 @@ describe("answering in your own words", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "A1" }));
     fireEvent.click(screen.getByRole("button", { name: "B1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -559,6 +593,7 @@ describe("answering in your own words", () => {
     await userEvent.type(boxFor("First?"), "my own");
 
     fireEvent.click(screen.getByRole("button", { name: "B1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -574,6 +609,7 @@ describe("answering in your own words", () => {
 
     await userEvent.type(boxFor("First?"), "my own");
     fireEvent.keyDown(boxFor("First?"), { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "Choose an option for each question" }));
 
     expect(onResolve).not.toHaveBeenCalled();
   });
@@ -709,6 +745,7 @@ describe("which row the notes belong to", () => {
     await userEvent.type(screen.getByRole("textbox", { name: "Notes for A1" }), "the first one");
 
     fireEvent.click(screen.getByRole("button", { name: "B1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Send answer" }));
 
     expect(onResolve).toHaveBeenCalledWith({
       kind: "question",
@@ -796,19 +833,16 @@ describe("dismissing a card", () => {
 });
 
 describe("a plan card", () => {
-  it("shows the plan from the assistant reply rather than the ExitPlanMode input", () => {
+  /// The plan is read in the pane beside the transcript, so the card carries the
+  /// decision rather than a second copy of the words.
+  it("leaves the plan to the pane beside the transcript", () => {
     render(<DialogCard prompt={planPrompt(ASSISTANT_PLAN)} onResolve={vi.fn()} />);
 
-    expect(screen.getByText(ASSISTANT_PLAN)).toBeInTheDocument();
-    expect(screen.queryByText("DECOY sitting in the tool input")).not.toBeInTheDocument();
-  });
-
-  it("says the plan was absent when nothing preceded the call", () => {
-    render(<DialogCard prompt={planPrompt("")} onResolve={vi.fn()} />);
-
+    expect(screen.queryByText(ASSISTANT_PLAN)).not.toBeInTheDocument();
     expect(
-      screen.getByText("The plan was not included in the reply that preceded this."),
+      screen.getByText("Claude has finished planning and is waiting to start"),
     ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Start on this plan" })).toBeInTheDocument();
   });
 
   it("approves the plan with the allow choice", () => {
@@ -859,7 +893,7 @@ describe("readPrompt", () => {
     expect(prompt?.kind).toBe("question");
   });
 
-  it("reads the ExitPlanMode input as nothing, since the plan is in the reply", () => {
+  it("falls back to the reply for a plan the call does not carry", () => {
     const prompt = readPrompt(planRequest, ASSISTANT_PLAN);
 
     expect(prompt?.kind).toBe("plan");

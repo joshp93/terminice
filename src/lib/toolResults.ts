@@ -85,6 +85,21 @@ function renderPatch(patch: unknown): string {
 }
 
 /**
+ * Reads the displayable text a structured result carries.
+ *
+ * @param structured - The result object.
+ * @returns Its text or file names, or an empty string when it has neither.
+ */
+function structuredText(structured: Json): string {
+  const text = asText(structured.text) || asText(structured.content);
+  if (text.length > 0) return text;
+  return asArray(structured.filenames)
+    .map(asText)
+    .filter((name) => name.length > 0)
+    .join("\n");
+}
+
+/**
  * Renders a tool's result for the expanded card.
  *
  * Where the CLI supplies a structured result it is used, because it is richer
@@ -101,7 +116,11 @@ export function describeToolResult(
   fallback: string,
 ): string {
   const structured = asRecord(toolUseResult);
-  if (!structured) return fallback;
+  if (!structured) {
+    if (typeof toolUseResult === "string") return fallback || toolUseResult;
+    const text = asArray(toolUseResult).length > 0 ? readResultText(toolUseResult) : "";
+    return fallback || text || prettyJson(toolUseResult);
+  }
 
   if (toolName === "Bash" || toolName === "PowerShell") {
     const stdout = asText(structured.stdout);
@@ -119,5 +138,10 @@ export function describeToolResult(
     if (patch) return patch;
   }
 
-  return fallback || prettyJson(toolUseResult);
+  if (toolName === "Read") {
+    const content = asText(asRecord(structured.file)?.content);
+    if (content.length > 0) return fallback || content;
+  }
+
+  return fallback || structuredText(structured) || prettyJson(toolUseResult);
 }

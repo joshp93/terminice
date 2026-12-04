@@ -1,10 +1,12 @@
 import type { ChatEntry, ChatState, TaskUsage } from "../types";
 import { readFastMode, readNames, readPlugins } from "./controlProtocol";
 import { describeToolDescription } from "./describeToolDescription";
+import { describeToolInput } from "./describeToolInput";
 import { describeToolUse } from "./describeToolUse";
-import { asArray, asNumber, asRecord, asText, type Json, parseJsonLine, prettyJson } from "./json";
+import { asArray, asNumber, asRecord, asText, type Json, parseJsonLine } from "./json";
 import { nextId } from "./nextId";
 import { capForDisplay, MAX_DISPLAY_OUTPUT } from "./outputLimits";
+import { toolFilePath } from "./toolFilePath";
 import {
   describeToolResult,
   type HookNote,
@@ -62,8 +64,9 @@ export function readThinkingBlocks(content: unknown): string {
 /**
  * Finds the last thing Claude said in the transcript.
  *
- * A plan is written as an ordinary reply and the `ExitPlanMode` call that
- * follows carries none of it, so this is where the plan's text is read from.
+ * A plan is usually written on the `ExitPlanMode` call itself, but a CLI that
+ * leaves it in the reply instead has nothing else to read it from, so this is
+ * the fallback for that shape.
  *
  * @param state - The current chat state.
  * @returns The most recent assistant text, or an empty string.
@@ -722,7 +725,7 @@ function toolEntry(tool: { id: string; name: string; input: unknown }): ChatEntr
       role: "subagent",
       toolUseId: tool.id,
       label: describeToolUse(tool.name, tool.input) || tool.name,
-      input: prettyJson(tool.input ?? {}),
+      input: describeToolInput(tool.name, tool.input ?? {}),
       result: "",
       status: "running",
       entries: [],
@@ -736,7 +739,8 @@ function toolEntry(tool: { id: string; name: string; input: unknown }): ChatEntr
     name: tool.name,
     description: describeToolDescription(tool.input),
     detail: describeToolUse(tool.name, tool.input),
-    input: prettyJson(tool.input ?? {}),
+    input: describeToolInput(tool.name, tool.input ?? {}),
+    filePath: toolFilePath(tool.input),
     result: "",
     status: "running",
     hooks: [],
@@ -848,6 +852,7 @@ function withToolResults(entries: ChatEntry[], message: Json): ChatEntry[] {
       description: "",
       detail: "",
       input: "",
+      filePath: null,
       result: text,
       status: isError ? "error" : "ok",
       hooks: [],

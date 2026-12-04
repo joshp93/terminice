@@ -1,4 +1,5 @@
-import Markdown, { type Components } from "react-markdown";
+import powershell from "highlight.js/lib/languages/powershell";
+import Markdown, { type Components, type Options } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import rehypeSanitize from "rehype-sanitize";
 import remarkBreaks from "remark-breaks";
@@ -9,7 +10,10 @@ import { MessageLink } from "./MessageLink";
 
 const REMARK_PLUGINS = [remarkGfm];
 const REMARK_PLUGINS_WITH_BREAKS = [remarkGfm, remarkBreaks];
-const REHYPE_PLUGINS = [rehypeSanitize, rehypeHighlight];
+const REHYPE_PLUGINS: Options["rehypePlugins"] = [
+  rehypeSanitize,
+  [rehypeHighlight, { languages: { powershell } }],
+];
 
 /**
  * Swaps the anchor for one that hands its address to the browser, and a fenced

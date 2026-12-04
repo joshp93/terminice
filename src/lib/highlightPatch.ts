@@ -1,4 +1,7 @@
 import hljs from "highlight.js/lib/common";
+import powershell from "highlight.js/lib/languages/powershell";
+
+hljs.registerLanguage("powershell", powershell);
 
 /** A run of one line's text that is drawn in one style. */
 export type Segment = {

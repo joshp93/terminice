@@ -1,10 +1,11 @@
 import { looksLikePatch } from "../lib/diffLines";
 import { elapsedLabel } from "../lib/elapsedLabel";
 import { capForCard, clipLine } from "../lib/outputLimits";
-import { toolFilePath } from "../lib/toolFilePath";
+import { languageForToolInput, languageForToolResult } from "../lib/toolLanguage";
 import type { HookNote } from "../lib/toolResults";
 import { DiffView } from "./DiffView";
 import { useExpansion } from "./ExpansionContext";
+import { HighlightedCode } from "./HighlightedCode";
 
 /** Props for {@link ToolCard}. */
 export type ToolCardProps = {
@@ -17,6 +18,8 @@ export type ToolCardProps = {
   detail: string;
   /** The full input, shown when expanded. */
   input: string;
+  /** The file the call named, which is the language its content is drawn in. */
+  filePath: string | null;
   /** The tool's output, shown when expanded. */
   result: string;
   status: "running" | "ok" | "error";
@@ -65,6 +68,7 @@ export function ToolCard({
   description,
   detail,
   input,
+  filePath,
   result,
   status,
   hooks,
@@ -77,9 +81,11 @@ export function ToolCard({
   const expandable = input.length > 0 || result.length > 0;
   const open = expandable && isOpen(id);
   const preview = previewOf(result, PREVIEW_LINES);
+  const previewText = preview.lines.join("\n") + (preview.hidden > 0 ? "\n…" : "");
   const shownResult = open ? capForCard(result) : "";
   const patch = looksLikePatch(result);
-  const filePath = patch ? toolFilePath(input) : null;
+  const inputLanguage = languageForToolInput(name, filePath);
+  const resultLanguage = languageForToolResult(name, filePath);
   const notable = hooks.filter(
     (hook) => (hook.exitCode !== null && hook.exitCode !== 0) || hook.output.trim().length > 0,
   );
@@ -138,10 +144,7 @@ export function ToolCard({
           {patch ? (
             <DiffView lines={preview.lines} hidden={preview.hidden} filePath={filePath} />
           ) : (
-            <pre>
-              {preview.lines.join("\n")}
-              {preview.hidden > 0 ? "\n…" : ""}
-            </pre>
+            <HighlightedCode text={previewText} language={resultLanguage} />
           )}
         </button>
       )}
@@ -151,7 +154,7 @@ export function ToolCard({
           {input.length > 0 && (
             <div className="tool-section">
               <span className="tool-section-title">Input</span>
-              <pre>{input}</pre>
+              <HighlightedCode text={input} language={inputLanguage} />
             </div>
           )}
           {result.length > 0 && (
@@ -160,7 +163,11 @@ export function ToolCard({
               {patch ? (
                 <DiffView lines={shownResult.split("\n")} filePath={filePath} />
               ) : (
-                <pre className={status === "error" ? "failed" : ""}>{shownResult}</pre>
+                <HighlightedCode
+                  text={shownResult}
+                  language={resultLanguage}
+                  className={status === "error" ? "failed" : undefined}
+                />
               )}
             </div>
           )}

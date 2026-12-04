@@ -69,6 +69,8 @@ export type ChatEntry =
       detail: string;
       /** The full input, shown when the card is expanded. */
       input: string;
+      /** The file the call named, which is the language its content is drawn in. */
+      filePath: string | null;
       /** The result, shown when the card is expanded. */
       result: string;
       status: "running" | "ok" | "error";

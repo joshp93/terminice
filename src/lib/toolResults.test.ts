@@ -123,6 +123,39 @@ describe("describeToolResult", () => {
     expect(describeToolResult("Edit", { structuredPatch: [] }, "plain")).toBe("plain");
   });
 
+  it("shows the file a read returned when there is no plain text", () => {
+    expect(describeToolResult("Read", { file: { content: "one\ntwo" } }, "")).toBe("one\ntwo");
+  });
+
+  it("prefers the numbered text of a read to the file it carries", () => {
+    expect(describeToolResult("Read", { file: { content: "one" } }, "1\tone")).toBe("1\tone");
+  });
+
+  it("joins the text blocks of a structured array result", () => {
+    expect(
+      describeToolResult(
+        "SomeMcpTool",
+        [
+          { type: "text", text: "first " },
+          { type: "text", text: "second" },
+        ],
+        "",
+      ),
+    ).toBe("first second");
+  });
+
+  it("uses a text field a structured result carries", () => {
+    expect(describeToolResult("SomeMcpTool", { text: "the answer" }, "")).toBe("the answer");
+  });
+
+  it("lists the file names a structured result carries", () => {
+    expect(describeToolResult("Glob", { filenames: ["a.ts", "b.ts"] }, "")).toBe("a.ts\nb.ts");
+  });
+
+  it("keeps a string result as it was written", () => {
+    expect(describeToolResult("Edit", "Error: nope", "")).toBe("Error: nope");
+  });
+
   it("pretty-prints an unknown structured result when there is no text", () => {
     expect(describeToolResult("TodoWrite", { todos: [] }, "")).toBe('{\n  "todos": []\n}');
   });

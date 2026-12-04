@@ -78,6 +78,14 @@ describe("MessageBubble", () => {
     expect(code?.className).toContain("language-ts");
   });
 
+  it("highlights PowerShell, which highlight.js's common set leaves out", () => {
+    const { container } = render(
+      <MessageBubble text={"```powershell\nGet-ChildItem -Path .\n```"} />,
+    );
+
+    expect(container.querySelector("pre code .hljs-built_in")).toHaveTextContent("Get-ChildItem");
+  });
+
   it("still renders a fenced code block with no language", () => {
     const { container } = render(<MessageBubble text={"```\nplain block\n```"} />);
     expect(container.querySelector("pre code")).toHaveTextContent("plain block");

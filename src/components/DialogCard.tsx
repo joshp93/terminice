@@ -6,6 +6,9 @@ import type {
   PromptResolution,
   QuestionModel,
 } from "../lib/dialogModels";
+import { toolFilePath } from "../lib/toolFilePath";
+import { languageForToolInput } from "../lib/toolLanguage";
+import { HighlightedCode } from "./HighlightedCode";
 import { MarkdownField, type MarkdownFieldHandle } from "./MarkdownField";
 
 /** Props for {@link DialogCard}. */
@@ -125,9 +128,10 @@ function sameTarget(a: FocusTarget, b: FocusTarget): boolean {
 /**
  * Renders a question or permission card in place of the composer.
  *
- * Multi-select questions use a filled or outlined box per option and are sent
- * with the button at the foot of the card; single-select questions use buttons
- * and resolve as soon as every question has an answer. Pressing `n` on a
+ * Multi-select questions use a filled or outlined box per option and
+ * single-select questions use buttons; either kind collects its answers and
+ * sends them with the button at the foot of the card. Choosing an option only
+ * selects it, so an answer can be changed before it is sent. Pressing `n` on a
  * single-select option reveals a notes pane beside it, and those notes travel
  * with the answer.
  *
@@ -137,9 +141,10 @@ function sameTarget(a: FocusTarget, b: FocusTarget): boolean {
  * again as soon as the keyboard leaves the row — the same way an option's notes
  * behave. Either box takes the keyboard as it opens, so it can be typed into
  * straight away; the arrow keys still move the option on from inside it, which
- * the card's own handler does once the box has been blurred. The row must hold
- * at least one character before the card can be sent, and whatever has been
- * typed is kept per question, so moving down the list and back does not lose it.
+ * the card's own handler does once the box has been blurred, and Enter in the
+ * answer box hands the keyboard to the send button. The row must hold at least
+ * one character before the card can be sent, and whatever has been typed is
+ * kept per question, so moving down the list and back does not lose it.
  *
  * The pane belongs to the row the keyboard is on, not to the row the pointer is
  * over. Running the mouse down the list lights each row up as it passes — that
@@ -176,7 +181,6 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
     (question) =>
       answerFor(selections[question.question] ?? [], custom[question.question] ?? "").length > 0,
   );
-  const needsSubmit = questions.some((question) => question.multiSelect);
 
   const targets = useMemo<FocusTarget[]>(() => {
     if (prompt.kind !== "question") {
@@ -188,9 +192,9 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
         rows.push({ kind: "option", question: questionNumber, option: optionNumber });
       });
     });
-    if (needsSubmit) rows.push({ kind: "submit" });
+    rows.push({ kind: "submit" });
     return rows;
-  }, [prompt.kind, choices, questions, needsSubmit]);
+  }, [prompt.kind, choices, questions]);
 
   const focusIndex = targets.findIndex((target) => sameTarget(target, focus));
   const settledIndex = focusIndex < 0 ? 0 : focusIndex;
@@ -268,30 +272,10 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
   };
 
   /**
-   * Sends whatever is answered, once every question has an answer.
-   *
-   * Picking a suggested option and typing an answer both come through here, so
-   * neither can send a card with another question still blank.
-   *
-   * @param chosen - The selected labels, by question.
-   * @param typed - The responses written by hand, by question.
-   */
-  const resolveIfComplete = (
-    chosen: Record<string, string[]>,
-    typed: Record<string, string>,
-  ): void => {
-    const complete = questions.every(
-      (entry) => answerFor(chosen[entry.question] ?? [], typed[entry.question] ?? "").length > 0,
-    );
-    if (complete) resolveQuestions(chosen, notes, typed);
-  };
-
-  /**
    * Selects an option.
    *
-   * A single-select answer resolves the card once every question has one; a
-   * multi-select answer waits for the button, since ticking one box is rarely
-   * the whole answer.
+   * The answer is only recorded here; sending is the submit button's job, so a
+   * choice can be changed until the reader is ready.
    *
    * @param questionNumber - Which question is being answered.
    * @param optionNumber - Which option was chosen.
@@ -310,19 +294,16 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
           ? [...current, row.label]
           : [row.label];
 
-    const updated = { ...selections, [question.question]: next };
-    setSelections(updated);
+    setSelections({ ...selections, [question.question]: next });
     // The row just chosen is the row the pane beside the list belongs to, so
     // choosing from the pointer brings the pane to it as the keyboard does.
     setFocus({ kind: "option", question: questionNumber, option: optionNumber });
-    if (question.multiSelect) return;
 
     // Picking a suggested option abandons whatever had been typed, so only one
     // of the two is ever the answer.
-    const updatedTyped = row.typed ? custom : { ...custom, [question.question]: "" };
-    if (!row.typed) setCustom(updatedTyped);
-
-    resolveIfComplete(updated, updatedTyped);
+    if (!row.typed) {
+      setCustom((currentTyped) => ({ ...currentTyped, [question.question]: "" }));
+    }
   };
 
   const chooseChoice = (index: number): void => {
@@ -367,8 +348,12 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
         if (event.key === "Enter" && !event.ctrlKey && !event.metaKey && !event.altKey) {
           event.preventDefault();
           if (focus.kind === "option") {
-            if (writingCustom) resolveIfComplete(selections, custom);
-            else chooseOption(focus.question, focus.option);
+            if (writingCustom) {
+              box?.blur();
+              setFocus({ kind: "submit" });
+            } else {
+              chooseOption(focus.question, focus.option);
+            }
           }
           return;
         }
@@ -406,9 +391,8 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
         return;
       }
 
-      // Space ticks a box as Enter does. It is confined to multi-select, where
-      // there is a box to tick: on a single-select row a stray space would
-      // otherwise answer the question.
+      // Space ticks a box as Enter does, which only means something where there
+      // is a box to tick. A single-select row is chosen with Enter instead.
       if (event.key === " " && focus.kind === "option") {
         const question = questions[focus.question];
         if (question?.multiSelect === true) {
@@ -455,6 +439,7 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
               text={prompt.body}
               expanded={expanded}
               onToggle={() => setExpanded((current) => !current)}
+              language={languageForToolInput(prompt.toolName, toolFilePath(prompt.rawInput))}
             />
 
             <ChoiceList
@@ -482,13 +467,6 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
               </span>
               <span className="dialog-kind">needs approval</span>
             </div>
-
-            <CollapsibleText
-              text={prompt.plan || "The plan was not included in the reply that preceded this."}
-              expanded={expanded}
-              onToggle={() => setExpanded((current) => !current)}
-              variant="plan"
-            />
 
             <ChoiceList
               choices={choices}
@@ -570,7 +548,7 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
             </div>
           ))}
 
-        {prompt.kind === "question" && needsSubmit && (
+        {prompt.kind === "question" && (
           <button
             type="button"
             ref={(node) => {
@@ -604,7 +582,7 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
             <span className="dialog-hint">
               {notesId !== null
                 ? `${NOTES_HINT} · esc to dismiss`
-                : needsSubmit
+                : questions.some((question) => question.multiSelect)
                   ? TICKING_HINT
                   : MOVING_HINT}
             </span>
@@ -618,7 +596,9 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
             <>
               <div className="dialog-notes-header">
                 <span className="dialog-notes-title">{customQuestion.question}</span>
-                <span className="dialog-notes-hint">Enter sends · at least one character</span>
+                <span className="dialog-notes-hint">
+                  Enter goes to send · at least one character
+                </span>
               </div>
               <MarkdownField
                 key={customQuestion.question}
@@ -642,7 +622,7 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
             <>
               <div className="dialog-notes-header">
                 <span className="dialog-notes-title">{focusedOption?.option.label}</span>
-                <span className="dialog-notes-hint">Enter sends · Ctrl+Enter for a new line</span>
+                <span className="dialog-notes-hint">Enter chooses · Ctrl+Enter for a new line</span>
               </div>
               <MarkdownField
                 key={notesId}
@@ -682,8 +662,8 @@ type CollapsibleTextProps = {
   text: string;
   expanded: boolean;
   onToggle: () => void;
-  /** Names what the text is, so a plan does not read as a tool input. */
-  variant?: "plan";
+  /** The language the text is drawn in, or null when it is not code. */
+  language?: string | null;
 };
 
 /**
@@ -692,11 +672,11 @@ type CollapsibleTextProps = {
  * @param props - The text, whether it is expanded, and how to toggle it.
  * @returns The rendered block.
  */
-function CollapsibleText({ text, expanded, onToggle, variant }: CollapsibleTextProps) {
+function CollapsibleText({ text, expanded, onToggle, language = null }: CollapsibleTextProps) {
   const lines = text.split("\n").length;
   return (
-    <div className={variant ? `dialog-code ${variant}` : "dialog-code"}>
-      <pre>{collapsedBody(text, expanded)}</pre>
+    <div className="dialog-code">
+      <HighlightedCode text={collapsedBody(text, expanded)} language={language} />
       {lines > COLLAPSED_LINES && (
         <button type="button" className="dialog-code-toggle" onClick={onToggle}>
           {expanded ? "Hide" : `Show all ${lines} lines`}

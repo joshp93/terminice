@@ -1,5 +1,6 @@
 import type { InboundRequest } from "./controlProtocol";
-import { asArray, asRecord, asText, type Json, prettyJson } from "./json";
+import { describeToolInput } from "./describeToolInput";
+import { asArray, asRecord, asText, type Json } from "./json";
 import { oneLine } from "./oneLine";
 
 /** How the user resolved a card. */
@@ -183,7 +184,7 @@ function readQuestions(input: Record<string, unknown> | null): QuestionModel[] {
  *
  * @param request - The decoded inbound request.
  * @param planText - The reply that preceded the call, which is where a plan's
- *   text lives: the `ExitPlanMode` input carries none of it.
+ *   text sits when the call carries none of its own.
  * @returns The prompt, or null when this request is not one we render.
  */
 export function readPrompt(request: InboundRequest, planText = ""): Prompt | null {
@@ -194,13 +195,14 @@ export function readPrompt(request: InboundRequest, planText = ""): Prompt | nul
   const input = asRecord(request.request.input);
 
   if (toolName === "ExitPlanMode") {
+    const carried = asText(input?.plan);
     return {
       kind: "plan",
       requestId: request.requestId,
       toolName,
       toolUseId,
       rawInput: input ?? {},
-      plan: planText,
+      plan: carried.trim().length > 0 ? carried : planText,
       choices: [
         { id: "allow", label: "Start on this plan" },
         { id: "deny", label: "Keep planning" },
@@ -238,7 +240,7 @@ export function readPrompt(request: InboundRequest, planText = ""): Prompt | nul
     toolName,
     title: asText(request.request.description) || summarise(toolName, input),
     toolUseId,
-    body: prettyJson(input ?? {}),
+    body: describeToolInput(toolName, input ?? {}),
     rawInput: input ?? {},
     choices,
   };

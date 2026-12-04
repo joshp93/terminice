@@ -40,6 +40,7 @@ export const TranscriptItem = memo(function TranscriptItem({
           description={entry.description}
           detail={entry.detail}
           input={entry.input}
+          filePath={entry.filePath}
           result={entry.result}
           status={entry.status}
           hooks={entry.hooks}

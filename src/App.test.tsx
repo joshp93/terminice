@@ -287,6 +287,27 @@ describe("the window's own keys", () => {
 
     expect(sentRequests("set_permission_mode")).toHaveLength(0);
   });
+
+  /// The composer keeps Escape for its own draft, but once the keyboard is in
+  /// the transcript it is the reader asking for the running turn to stop.
+  it("interrupts from the transcript when the composer does not have the keyboard", async () => {
+    render(<App />);
+    await waitFor(() => sessionChannel<ClaudeEvent>());
+
+    const editor = await waitFor(() => {
+      const content = document.querySelector(".cm-content");
+      if (!(content instanceof HTMLElement)) throw new Error("the composer has not mounted");
+      return content;
+    });
+    await userEvent.type(editor, "do the thing");
+    await userEvent.keyboard("{Enter}");
+
+    const expandAll = await screen.findByRole("button", { name: "Expand all" });
+    expandAll.focus();
+    await userEvent.keyboard("{Escape}");
+
+    await waitFor(() => expect(sentRequests("interrupt")).toHaveLength(1));
+  });
 });
 
 describe("the composer's full screen", () => {

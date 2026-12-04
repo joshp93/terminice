@@ -24,6 +24,7 @@ import { sessionTitle } from "./lib/sessionTitle";
 import { loadSettings, saveSettings } from "./lib/settings";
 import { watchSettingsFile } from "./lib/settingsWatcher";
 import type { SlashMenuHost } from "./lib/slashMenu";
+import { transcriptOwnsEscape } from "./lib/transcriptEscape";
 import { claimWindowColour } from "./lib/windowColour";
 import { setWindowTitle } from "./lib/windowControls";
 import { paletteColour, WINDOW_INK, WINDOW_LINE } from "./lib/windowPalette";
@@ -116,7 +117,8 @@ export function App() {
 
   /**
    * Takes the window's own keys: F1 for the settings, F11 for the composer's
-   * full screen, and the mode switch.
+   * full screen, the mode switch, and Escape from the transcript to stop a
+   * turn.
    *
    * All are claimed on the document in the capture phase, the way the composer
    * claims F6, so that whatever happens to be holding the keyboard cannot
@@ -163,6 +165,26 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
+      // Escape from the transcript asks for the running turn to stop. The
+      // composer keeps its own Escape — it clears a draft before it stops
+      // anything — and a card or the settings panel closes on its own, so this
+      // only claims a press that starts anywhere else.
+      if (
+        event.key === "Escape" &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        chat.state.busy &&
+        chat.prompt === null &&
+        !subagentNav &&
+        transcriptOwnsEscape(event.target)
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        chat.interrupt();
+        return;
+      }
       if (event.key === "F1") {
         event.preventDefault();
         setSettingsOpen(true);
@@ -202,7 +224,14 @@ export function App() {
     };
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [chat.cyclePermissionMode, toggleSubagentNav]);
+  }, [
+    chat.cyclePermissionMode,
+    chat.interrupt,
+    chat.prompt,
+    chat.state.busy,
+    subagentNav,
+    toggleSubagentNav,
+  ]);
 
   /**
    * Asks the transcript to bring one entry into view.

@@ -18,6 +18,7 @@ const toolEntry = (id: string, name: string): ChatEntry => ({
   description: "",
   detail: name.toLowerCase(),
   input: '{"a":1}',
+  filePath: null,
   result: "out",
   status: "ok",
   hooks: [],

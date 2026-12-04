@@ -350,7 +350,10 @@ it with the user rather than quietly changing it.
   composer and neither is the room a plan is read in; a drag sets pixels from the pointer to
   the rail it stands against, and the arrow keys move the same edge for a reader without a
   mouse. It is the one place a percentage width can be trusted as a *fallback*, drawn before
-  the measurement lands, so the panel never appears at some third size first.
+  the measurement lands, so the panel never appears at some third size first. **The approval
+  card does not repeat the plan**: it carries the header and the two choices, because the
+  plan is already being read beside the transcript and a second copy in the composer's place
+  is the same words at a worse size.
 - **A queued message is shown as it was written, and the box is what bounds it.** Two lines,
   clamped in the stylesheet rather than cut in the component: the words are the reader's own,
   and summarising them to a character count both lost the second line and made the length of
@@ -622,11 +625,15 @@ it with the user rather than quietly changing it.
   through `applyUserEvent`; an interrupt marker becomes a `notice` in the same pass. The
   replay is frames of the live shapes rather than a role-only payload — that is what lets
   tool and subagent cards come back too. Do not collapse the frames back into `{role, text}`.
-- **`ExitPlanMode` carries no plan.** Its input is effectively empty — `allowedPrompts` is
-  marked deprecated and ignored — and the plan comes back as the tool's *output*, which
-  only exists once the call has run, i.e. after it was approved. So the plan shown on the
-  approval card is read from the assistant reply that preceded the call, which is where
-  Claude actually wrote it. Do not go looking for it in `request.input`.
+- **`ExitPlanMode` carries the plan when the CLI fills it in, and the reply is the fallback.**
+  Verified against a real session: the call's input was `{"plan": "# Spirit Study — …"}`, the
+  whole plan as Markdown, arriving just after the model had also written it to
+  `~/.claude/plans/<slug>.md` with `Write`. The app used to read only the assistant reply that
+  preceded the call, which on that shape is a preamble — "Research and design are done…
+  Writing the plan now." — and not the plan at all. `readPrompt` therefore takes
+  `input.plan` first and falls back to the reply, because an older shape carries no plan
+  (`allowedPrompts` is deprecated and ignored) and the tool's own output exists only after it
+  has been approved. Keep both: the input is the source, the reply is what an empty one has.
 - **`prompt_suggestion` is a real message type that is almost never sent.** The flag is
   `--prompt-suggestions`, which requires `--print` and `--output-format=stream-json`, and
   the shape is `{type, suggestion, uuid, session_id}` — read out of the binary, since the
@@ -719,6 +726,25 @@ it with the user rather than quietly changing it.
   was the case that showed it, having no arm in `describeToolUse` at all, so its card said only
   "PowerShell". The unknown-tool fallback now reads the common input fields rather than returning
   nothing, which is what gives an MCP tool a title too.
+- **A call's input and result are shown as the content they carry, not as JSON.** `describeToolInput`
+  spells out the tools whose payload is content — a written file's text, an edit's two sides, a
+  command, a search pattern, a todo list — and renders anything else one field per line, so a
+  written file reads as its lines rather than one escaped string. `describeToolResult` does the
+  same on the way back: a `Read` falls back to `file.content`, arrays of text blocks are joined,
+  and `text`/`content`/`filenames` are read before any JSON is shown. Indented JSON remains only
+  as the last resort for a shape neither function knows. The approval card's body is the same
+  formatter, so a `Write` waiting for permission shows what it will write.
+- **A call's input and its file result are drawn in their language.** `HighlightedCode`
+  reuses the same highlight.js runs the diffs and fenced blocks are drawn with, rendering them
+  as React text rather than as HTML, so nothing in a call can become markup. `languageForToolInput`
+  maps a command to shell — Bash and PowerShell, the second registered by hand because
+  highlight.js's common bundle leaves it out — and a file tool to its extension;
+  `languageForToolResult` returns a
+  language only for `Read`, because that is the one result that is file content rather than a
+  report about a call. The language's file comes from `toolFilePath` of the call's raw input,
+  which `toolEntry` stores on the entry as `filePath` — the card's `input` is rendered text and
+  is no longer JSON to parse. A tool with no language, and a result that is not a file, stay
+  plain, so a log or a confirmation is not coloured as code.
 - **A collapsed card has to cap the length of a line, not only the number of them.**
   `clipLine` exists because output with no line breaks in it — a minified document, one
   long JSON result — is a single line however long it runs, so a two-line preview of it
@@ -917,14 +943,21 @@ it with the user rather than quietly changing it.
   `.dialog-option:hover` and moves nothing else, so running the mouse down the list cannot
   replace the notes for the option being considered with those of an option merely crossed
   on the way to a button. The keyboard is a deliberate move towards an option, so it does
-  move the pane, which is what keeps notes reachable at all — on a card whose only question
-  is single-select, choosing an option sends the card, so a pane that followed the selection
-  alone could never be opened. `chooseOption` also sets the focus to the row it chose, which
-  is what makes clicking "Type your own response" open its box; before that, a click only
-  opened it if the pointer had travelled far enough on the way in to trip `useHoverIntent`.
+  move the pane, which is what keeps notes reachable at all — the pointer can only light a row
+  up, and the arrows are what bring the pane over to it. `chooseOption` also sets the focus to
+  the row it chose, which is what makes clicking "Type your own response" open its box; before
+  that, a click only opened it if the pointer had travelled far enough on the way in to trip
+  `useHoverIntent`.
   Notes work on multi-select options too, which the annotations in `resolveQuestions` always
   carried — nothing there needed changing. Permission and plan cards keep the hover-to-focus
   they have always had, because they have no pane for a stray hover to disturb.
+- **A question card is sent by its button, never by choosing the last answer.** Choosing an
+  option only records it — for a single-select question as much as one with tick boxes — and
+  the submit row at the foot of the card sends every answer together once all of them are
+  there. That is what lets a choice be changed after it is made, and it makes the two kinds of
+  question behave the same way. Enter in the free-text box therefore hands the keyboard to the
+  send row rather than sending, and the footer hints name the arrows and Enter rather than
+  promising that a choice sends.
 - **The answer and notes boxes are Markdown editors, not textareas.** `MarkdownField` is a small
   CodeMirror editor sharing the composer's `urlMarks`, `codeTint` and `editorTheme`, so what is
   written in an `AskUserQuestion` box is highlighted the same way as the composer — without the
@@ -1042,6 +1075,15 @@ it with the user rather than quietly changing it.
   green bar for two seconds instead, counting each press so a second one restarts the timer.
   Entering the mode leaves full screen, since the chat the walk is about would otherwise be
   hidden.
+- **Escape from the transcript interrupts the turn, and the composer keeps its own Escape.**
+  `transcriptOwnsEscape` says whether a press is the transcript's: the composer slot and the
+  settings panel claim Escape for clearing a draft and closing a panel, while a press from the
+  transcript itself — or from the page when nothing has focus — is the reader asking for the
+  running turn to stop. `App` claims it on the document in the capture phase, so a tool card's
+  button holding the keyboard cannot swallow it, and guards it on `busy`, on a waiting prompt
+  (that card's own Escape dismisses it) and on the subagent walk (whose Escape leaves the
+  mode). A press in the composer still clears the draft first, which is why the composer's
+  handling must not move to this listener.
 - **The preview swaps the editor rather than replacing it.** `.composer-host` stays mounted
   and is hidden with a class, so the text, the caret, the selection and the undo history
   all survive the round trip; the preview is drawn in the same field, at least as tall as
@@ -1088,10 +1130,11 @@ it with the user rather than quietly changing it.
   inside the line.** The language comes from the `+++` path's extension (the `---` path for a
   deletion), so it is a fact about the file rather than a guess; an unknown extension stays
   plain. **An edit's result is hunks alone**: the card renders the CLI's `structuredPatch`,
-  which has `@@` headers and no `+++` line at all, so `ToolCard` reads the path the call
-  itself named (`toolFilePath`) and hands it down as `filePath`. Without that fallback every
-  edit was drawn in plain green and red while the unit tests — which build patches with a
-  header — still passed. Each side is highlighted **once as a whole** — `highlightSide` runs
+  which has `@@` headers and no `+++` line at all, so `ToolCard` draws it in the language of
+  the entry's `filePath`, which `toolEntry` fills from `toolFilePath` of the call's own input.
+  Without that fallback every edit was drawn in plain green and red while the unit tests —
+  which build patches with a header — still passed. Each side is highlighted **once as a
+  whole** — `highlightSide` runs
   highlight.js over the joined text and `segmentsFromHtml` splits the result back into lines,
   carrying an open class across a newline. Per-line highlighting would mis-colour every block
   comment and template literal, which is why it is not done that way. The edit is found

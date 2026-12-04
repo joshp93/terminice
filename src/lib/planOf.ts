@@ -13,9 +13,10 @@ export type WaitingPlan = {
  *
  * Only a plan prompt has one: an approval for a tool, or a question, is not
  * something with a text to read at length beside the transcript. The plan is on
- * the prompt because that is where the CLI leaves it — the `ExitPlanMode` call
- * itself carries none — and it stops being one the moment the prompt is
- * answered, which is what takes the panel away again.
+ * the prompt because that is where `readPrompt` puts it — read from the call's
+ * own input when it carries one, otherwise from the reply that preceded the
+ * call — and it stops being one the moment the prompt is answered, which is what
+ * takes the panel away again.
  *
  * @param prompt - The prompt the session is waiting on, if any.
  * @returns The waiting plan, or null when there is not one.

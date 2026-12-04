@@ -58,6 +58,7 @@ describe("TranscriptItem", () => {
       description: "",
       detail: "ls",
       input: "",
+      filePath: null,
       result: "",
       status: "ok",
       hooks: [],

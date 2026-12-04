@@ -6,6 +6,7 @@ describe("languageOfPath", () => {
     expect(languageOfPath("src/App.tsx")).toBe("typescript");
     expect(languageOfPath("D:\\apps\\terminice\\src\\App.tsx")).toBe("typescript");
     expect(languageOfPath("b/src/main.rs")).toBe("rust");
+    expect(languageOfPath("scripts/build.ps1")).toBe("powershell");
   });
 
   it("answers nothing when there is no extension to read", () => {
