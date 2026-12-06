@@ -495,7 +495,11 @@ export function DialogCard({ prompt, onResolve }: DialogCardProps) {
                 )}
                 <span className="dialog-question-text">{question.question}</span>
                 <span className="dialog-kind">
-                  {question.multiSelect ? "choose any" : "choose one"}
+                  {question.options.length === 0
+                    ? "type an answer"
+                    : question.multiSelect
+                      ? "choose any"
+                      : "choose one"}
                 </span>
               </div>
               <ul className="dialog-list">

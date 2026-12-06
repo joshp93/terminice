@@ -1,13 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AgentSwitcher } from "./components/AgentSwitcher";
+import { BackendPicker } from "./components/BackendPicker";
 import { ChatPane, type RevealTarget } from "./components/ChatPane";
 import { Composer } from "./components/Composer";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DialogCard } from "./components/DialogCard";
 import { DiffLayoutProvider } from "./components/DiffLayoutContext";
 import { PlanSidebar } from "./components/PlanSidebar";
 import { SettingsMenu } from "./components/SettingsMenu";
 import { WindowControls } from "./components/WindowControls";
-import { useClaudeChat } from "./hooks/useClaudeChat";
+import type { AgentBackend } from "./hooks/agentSession";
+import { useAgentChat } from "./hooks/useAgentChat";
 import { useVoice } from "./hooks/useVoice";
 import { describeFastMode, describePermissionMode } from "./lib/claudeConfig";
 import { composerPlaceholder } from "./lib/composerPlaceholder";
@@ -41,6 +45,14 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** The colour claimed for this window, which tells it from other instances. */
   const [colour, setColour] = useState<string | null>(null);
+  /** False until the settings file has been read, so the picker waits for it. */
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
+  /** The service this window drives, or null while the picker is open. */
+  const [backend, setBackend] = useState<AgentBackend | null>(null);
+  /** The service the reader has asked to switch to, awaiting confirmation. */
+  const [pendingSwitch, setPendingSwitch] = useState<AgentBackend | null>(null);
+  /** The default is applied once, when the settings first load. */
+  const startupResolved = useRef(false);
 
   useEffect(() => {
     void invoke<string>("startup_directory_command")
@@ -55,6 +67,7 @@ export function App() {
     void loadSettings().then((loaded) => {
       logMessage("debug", "settings loaded");
       setSettings(loaded);
+      setSettingsLoaded(true);
     });
     void claimWindowColour().then((index) => {
       logMessage("debug", `window colour ${index}`);
@@ -96,7 +109,17 @@ export function App() {
     settings.appFontFamily,
   ]);
 
-  const chat = useClaudeChat(cwd, settings.nodeVersionManager);
+  useEffect(() => {
+    if (!settingsLoaded || startupResolved.current) return;
+    startupResolved.current = true;
+    if (settings.defaultBackend !== "ask") setBackend(settings.defaultBackend);
+  }, [settingsLoaded, settings.defaultBackend]);
+
+  const chat = useAgentChat(backend, cwd, settings.nodeVersionManager);
+  const recents = useMemo(
+    () => chat.recent.filter((session) => session.id !== chat.state.sessionId),
+    [chat.recent, chat.state.sessionId],
+  );
   const voice = useVoice(settings.voiceEnabled);
   const [reveal, setReveal] = useState<RevealTarget | null>(null);
   /**
@@ -215,6 +238,23 @@ export function App() {
         !event.ctrlKey &&
         !event.metaKey &&
         !event.shiftKey &&
+        /^[1-5]$/.test(event.key) &&
+        backend !== null &&
+        chat.state.entries.length === 0
+      ) {
+        const session = recents[Number(event.key) - 1];
+        if (session !== undefined) {
+          event.preventDefault();
+          event.stopPropagation();
+          chat.resume(session.id);
+          return;
+        }
+      }
+      if (
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
         (event.key.toLowerCase() === "s" || event.code === "KeyS")
       ) {
         event.preventDefault();
@@ -225,10 +265,14 @@ export function App() {
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [
+    backend,
     chat.cyclePermissionMode,
     chat.interrupt,
     chat.prompt,
+    chat.resume,
     chat.state.busy,
+    chat.state.entries.length,
+    recents,
     subagentNav,
     toggleSubagentNav,
   ]);
@@ -271,6 +315,22 @@ export function App() {
     void saveSettings(next).catch(() => undefined);
   }, []);
 
+  /** Asks before a switch, because it starts a new session in the other service. */
+  const requestSwitch = useCallback(
+    (choice: AgentBackend) => {
+      if (choice !== backend) setPendingSwitch(choice);
+    },
+    [backend],
+  );
+
+  /** Moves the window to a new session in the chosen service. */
+  const confirmSwitch = useCallback(() => {
+    if (pendingSwitch === null) return;
+    logMessage("info", `switching the window to ${pendingSwitch}`);
+    setBackend(pendingSwitch);
+    setPendingSwitch(null);
+  }, [pendingSwitch]);
+
   const menu = useMemo<SlashMenuHost>(
     () => ({
       catalogue: chat.state.catalogue,
@@ -280,6 +340,8 @@ export function App() {
       skills: chat.state.skills,
       permissionMode: chat.state.permissionMode,
       sessions: chat.resumable,
+      capabilities: chat.capabilities,
+      backend: chat.backend,
       runCommand: chat.send,
       setPermissionMode: chat.setPermissionMode,
       setModel: chat.setModel,
@@ -299,6 +361,8 @@ export function App() {
       chat.state.permissionMode,
       chat.resumable,
       chat.state.model,
+      chat.capabilities,
+      chat.backend,
       chat.send,
       chat.setPermissionMode,
       chat.setModel,
@@ -314,8 +378,9 @@ export function App() {
   const placeholder = composerPlaceholder({
     enterBehaviour: settings.enterBehaviour,
     dictates: voice.ready,
+    service: backend === "opencode" ? "OpenCode" : "Claude",
   });
-  const title = sessionTitle(chat.state.entries);
+  const title = chat.state.sessionName ?? sessionTitle(chat.state.entries);
   const plan = planOf(chat.prompt);
   const cost = sessionCost({
     reported: chat.state.costUsd,
@@ -362,7 +427,11 @@ export function App() {
           onOpenChange={setSettingsOpen}
           voice={voice}
         />
-        <span className="session-agent">CLAUDE</span>
+        {backend === null ? (
+          <span className="session-agent">TERMINICE</span>
+        ) : (
+          <AgentSwitcher backend={backend} onChoose={requestSwitch} />
+        )}
         <span className="window-session" title={title}>
           {title}
         </span>
@@ -383,14 +452,18 @@ export function App() {
               {usage.percentage}%
             </span>
           )}
-          <button
-            type="button"
-            className="session-mode"
-            title={`Permission mode — ${modifierShortcut("M")} cycles`}
-            onClick={chat.cyclePermissionMode}
-          >
-            {describePermissionMode(chat.state.permissionMode)}
-          </button>
+          {backend !== null &&
+            chat.capabilities.permissionModes &&
+            chat.state.permissionMode.length > 0 && (
+              <button
+                type="button"
+                className="session-mode"
+                title={`${backend === "opencode" ? "Agent mode" : "Permission mode"} — ${modifierShortcut("M")} cycles`}
+                onClick={chat.cyclePermissionMode}
+              >
+                {describePermissionMode(chat.state.permissionMode)}
+              </button>
+            )}
           <span className="cwd" title={sessionCwd ?? ""}>
             {sessionCwd ?? "…"}
           </span>
@@ -398,60 +471,80 @@ export function App() {
         <WindowControls />
       </header>
       <main className="workspace">
-        <DiffLayoutProvider sideBySide={settings.diffSideBySide}>
-          <ChatPane
-            state={chat.state}
-            reveal={reveal}
-            onReturnToComposer={returnToComposer}
-            subagentNav={subagentNav}
-            onExitSubagentNav={exitSubagentNav}
-            onStopShell={chat.stopShell}
-          />
-        </DiffLayoutProvider>
-        {plan !== null && <PlanSidebar key={plan.requestId} text={plan.text} />}
+        {backend === null ? (
+          settingsLoaded ? (
+            <BackendPicker defaultBackend={settings.defaultBackend} onSelect={setBackend} />
+          ) : null
+        ) : (
+          <DiffLayoutProvider sideBySide={settings.diffSideBySide}>
+            <ChatPane
+              state={chat.state}
+              reveal={reveal}
+              onReturnToComposer={returnToComposer}
+              subagentNav={subagentNav}
+              onExitSubagentNav={exitSubagentNav}
+              onStopShell={chat.stopShell}
+              recent={recents}
+              onResume={chat.resume}
+              canResume={chat.capabilities.resume}
+            />
+          </DiffLayoutProvider>
+        )}
+        {backend !== null && plan !== null && <PlanSidebar key={plan.requestId} text={plan.text} />}
       </main>
-      <div
-        className={chat.prompt ? "composer-slot hidden" : "composer-slot"}
-        inert={chat.prompt !== null}
-      >
-        {subagentNav && (
-          <div className="subagent-nav" role="status">
-            Subagent navigation mode - press [up] and [down] to navigate through subagents, press
-            esc to exit
-          </div>
-        )}
-        {!subagentNav && noSubagentsNotice > 0 && (
-          <div className="subagent-nav" role="status">
-            Subagent navigation mode - no subagents found
-          </div>
-        )}
-        <Composer
-          submitsOnEnter={() => settings.enterBehaviour === "send"}
-          onSend={sendFromComposer}
-          menu={menu}
-          running={chat.state.busy}
-          thinkingTokens={chat.state.thinkingTokens}
-          trackers={trackers}
-          pending={pending}
-          onUnqueue={chat.unqueue}
-          onReveal={revealEntry}
-          onStop={chat.interrupt}
-          onCycleMode={chat.cyclePermissionMode}
-          onRunShell={chat.runShell}
-          suggestion={chat.state.suggestion}
-          fastMode={chat.state.fastMode !== "off"}
-          fastModeTitle={describeFastMode(chat.state.fastMode, chat.state.fastModeReason)}
-          onSuggestFiles={chat.suggestFiles}
-          sessionId={chat.state.sessionId}
-          placeholder={placeholder}
-          focusSignal={composerFocus}
-          voice={voice}
-          fullscreen={composerFullscreen}
-          onToggleFullscreen={() => setComposerFullscreen((current) => !current)}
-        />
-      </div>
-      {chat.prompt && (
+      {backend !== null && (
+        <div
+          className={chat.prompt ? "composer-slot hidden" : "composer-slot"}
+          inert={chat.prompt !== null}
+        >
+          {subagentNav && (
+            <div className="subagent-nav" role="status">
+              Subagent navigation mode - press [up] and [down] to navigate through subagents, press
+              esc to exit
+            </div>
+          )}
+          {!subagentNav && noSubagentsNotice > 0 && (
+            <div className="subagent-nav" role="status">
+              Subagent navigation mode - no subagents found
+            </div>
+          )}
+          <Composer
+            submitsOnEnter={() => settings.enterBehaviour === "send"}
+            onSend={sendFromComposer}
+            menu={menu}
+            running={chat.state.busy}
+            thinkingTokens={chat.state.thinkingTokens}
+            trackers={trackers}
+            pending={pending}
+            onUnqueue={chat.unqueue}
+            onReveal={revealEntry}
+            onStop={chat.interrupt}
+            onCycleMode={chat.cyclePermissionMode}
+            onRunShell={chat.runShell}
+            suggestion={chat.state.suggestion}
+            fastMode={chat.capabilities.fastMode && chat.state.fastMode !== "off"}
+            fastModeTitle={describeFastMode(chat.state.fastMode, chat.state.fastModeReason)}
+            onSuggestFiles={chat.suggestFiles}
+            sessionId={chat.state.sessionId}
+            placeholder={placeholder}
+            focusSignal={composerFocus}
+            voice={voice}
+            fullscreen={composerFullscreen}
+            onToggleFullscreen={() => setComposerFullscreen((current) => !current)}
+          />
+        </div>
+      )}
+      {backend !== null && chat.prompt && (
         <DialogCard key={chat.prompt.requestId} prompt={chat.prompt} onResolve={chat.resolve} />
+      )}
+      {pendingSwitch !== null && (
+        <ConfirmDialog
+          title={`Switch to ${pendingSwitch === "claude" ? "Claude Code" : "OpenCode"}?`}
+          message="This starts a new session in that service. The current session is saved and can be resumed from its recent-sessions list."
+          confirmLabel={`Switch to ${pendingSwitch === "claude" ? "Claude Code" : "OpenCode"}`}
+          onConfirm={confirmSwitch}
+          onCancel={() => setPendingSwitch(null)}
+        />
       )}
     </div>
   );

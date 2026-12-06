@@ -35,11 +35,71 @@ const VOICE_STATUS = {
 /** Stored settings, complete, so a field the test does not name is still there. */
 const stored = (overrides: Partial<Settings> = {}): Settings => ({
   ...createDefaultSettings(),
+  defaultBackend: "claude",
   ...overrides,
 });
 
 /** Reads one of the custom properties the settings are written to. */
 const cssVariable = (name: string): string => document.documentElement.style.getPropertyValue(name);
+
+/** One JSON-RPC line the app has written to an OpenCode session. */
+type AcpLine = { id?: number; method?: string };
+
+/** Every line the app has written to the OpenCode session. */
+function acpLines(): AcpLine[] {
+  return invoke.mock.calls
+    .filter(([command]) => command === "send_opencode_line")
+    .map(([, args]) => JSON.parse(String((args as { line: string }).line)) as AcpLine);
+}
+
+/**
+ * Waits for one request from the app to OpenCode.
+ *
+ * @param method - The JSON-RPC method to wait for.
+ * @returns The newest request for it.
+ */
+async function waitForAcp(method: string): Promise<AcpLine> {
+  await waitFor(() => expect(acpLines().some((line) => line.method === method)).toBe(true));
+  const line = [...acpLines()].reverse().find((message) => message.method === method);
+  if (!line) throw new Error(`no ${method} request`);
+  return line;
+}
+
+/**
+ * Delivers one message from OpenCode.
+ *
+ * @param message - The JSON-RPC message, without its `jsonrpc` field.
+ */
+function answerAcp(message: Record<string, unknown>): void {
+  act(() => {
+    sessionChannel<{ kind: "line"; line: string }>().emit({
+      kind: "line",
+      line: JSON.stringify({ jsonrpc: "2.0", ...message }),
+    });
+  });
+}
+
+/**
+ * Puts text into the composer the way a paste does.
+ *
+ * @param element - The editor's content element.
+ * @param text - The text to paste.
+ */
+function pasteInto(element: Element, text: string): void {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { getData: () => text } });
+  fireEvent(element, event);
+}
+
+/**
+ * Reads the text the composer is holding.
+ *
+ * @param element - The editor's content element.
+ * @returns The lines joined, with no placeholder text.
+ */
+function composerText(element: HTMLElement): string {
+  return [...element.querySelectorAll(".cm-line")].map((line) => line.textContent ?? "").join("\n");
+}
 
 beforeEach(() => {
   routeInvoke("startup_directory_command", () => STARTUP_CWD);
@@ -348,7 +408,9 @@ describe("the composer's full screen", () => {
 
 describe("subagent navigation", () => {
   const say = (line: unknown): void => {
-    sessionChannel<ClaudeEvent>().emit({ kind: "line", line: JSON.stringify(line) });
+    act(() => {
+      sessionChannel<ClaudeEvent>().emit({ kind: "line", line: JSON.stringify(line) });
+    });
   };
 
   it("says so when there are no subagents to walk", async () => {
@@ -394,7 +456,9 @@ describe("subagent navigation", () => {
 describe("walking the transcript", () => {
   /** Sends a line to the app, as the session would. */
   const say = (line: unknown): void => {
-    sessionChannel<ClaudeEvent>().emit({ kind: "line", line: JSON.stringify(line) });
+    act(() => {
+      sessionChannel<ClaudeEvent>().emit({ kind: "line", line: JSON.stringify(line) });
+    });
   };
 
   /// The walk ends at the reader's last message, and what is below it is the
@@ -462,5 +526,131 @@ describe("the settings file", () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("light"));
 
     expect(invoke.mock.calls.filter(([command]) => command === "save_settings")).toEqual([]);
+  });
+});
+
+describe("choosing the service", () => {
+  beforeEach(() => {
+    routeInvoke("start_opencode", () => "opencode-1");
+    routeInvoke("send_opencode_line", () => null);
+    routeInvoke("close_opencode", () => null);
+    routeInvoke("suggest_files", () => []);
+  });
+
+  it("asks which service when the setting says ask", async () => {
+    routeInvoke("load_settings", () => stored({ defaultBackend: "ask" }));
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Which agent?" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /OpenCode/ })).toBeInTheDocument();
+  });
+
+  it("starts the configured service without asking", async () => {
+    routeInvoke("load_settings", () => stored({ defaultBackend: "opencode" }));
+    render(<App />);
+
+    expect(await screen.findByText("OPENCODE")).toBeInTheDocument();
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("start_opencode", expect.anything()));
+  });
+
+  it("asks for confirmation before switching services", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /Service: Claude Code/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: /OpenCode/ }));
+    expect(screen.getByRole("dialog", { name: "Switch to OpenCode?" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Switch to OpenCode" }));
+    expect(await screen.findByText("OPENCODE")).toBeInTheDocument();
+  });
+
+  it("offers the five most recent sessions and opens one on click", async () => {
+    const user = userEvent.setup();
+    routeInvoke("list_sessions", () =>
+      Array.from({ length: 6 }, (_, index) => ({
+        id: `s${index}`,
+        modified: 6 - index,
+        bytes: 1,
+        preview: `Prompt ${index}`,
+        title: `session-${index}`,
+      })),
+    );
+    render(<App />);
+
+    expect(await screen.findByText("session-0")).toBeInTheDocument();
+    expect(screen.queryByText("session-5")).toBeNull();
+
+    await user.click(screen.getByText("session-0"));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "start_claude",
+        expect.objectContaining({ resume: "s0" }),
+      ),
+    );
+  });
+
+  it("opens a recent session with Alt+1", async () => {
+    routeInvoke("list_sessions", () => [
+      { id: "s0", modified: 1, bytes: 1, preview: "First", title: "first-session" },
+    ]);
+    render(<App />);
+    await screen.findByText("first-session");
+
+    fireEvent.keyDown(document, { key: "1", altKey: true });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "start_claude",
+        expect.objectContaining({ resume: "s0" }),
+      ),
+    );
+  });
+
+  it("focuses the composer after a service is chosen from the picker", async () => {
+    routeInvoke("load_settings", () => stored({ defaultBackend: "ask" }));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: /OpenCode/ }));
+
+    const content = await waitFor(() => {
+      const field = document.querySelector(".cm-content");
+      if (!(field instanceof HTMLElement)) throw new Error("the composer did not mount");
+      return field;
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(content));
+  });
+
+  it("keeps the composer writable on the blank new-session page", async () => {
+    routeInvoke("load_settings", () => stored({ defaultBackend: "opencode" }));
+    render(<App />);
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("start_opencode", expect.anything()));
+
+    const initialize = await waitForAcp("initialize");
+    answerAcp({
+      id: initialize.id,
+      result: {
+        protocolVersion: 1,
+        agentCapabilities: {
+          loadSession: true,
+          sessionCapabilities: { list: {}, resume: {} },
+        },
+      },
+    });
+    const listed = await waitForAcp("session/list");
+    answerAcp({ id: listed.id, result: { sessions: [] } });
+
+    expect(acpLines().some((line) => line.method === "session/new")).toBe(false);
+
+    const content = await waitFor(() => {
+      const field = document.querySelector(".cm-content");
+      if (!(field instanceof HTMLElement)) throw new Error("the composer did not mount");
+      return field;
+    });
+    pasteInto(content, "hello");
+
+    expect(composerText(content)).toContain("hello");
   });
 });

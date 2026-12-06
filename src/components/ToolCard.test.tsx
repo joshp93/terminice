@@ -2,8 +2,10 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
+import { applyAcpUpdate } from "../lib/openCodeProtocol";
 import { MAX_CARD_OUTPUT, MAX_PREVIEW_LINE } from "../lib/outputLimits";
 import type { HookNote } from "../lib/toolResults";
+import { createChatState } from "../types";
 import { ExpansionProvider } from "./ExpansionContext";
 import { ToolCard, type ToolCardProps } from "./ToolCard";
 
@@ -69,6 +71,60 @@ describe("ToolCard", () => {
       />,
     );
 
+    expect(document.querySelector(".tool-preview .hljs-keyword")).toHaveTextContent("const");
+  });
+
+  /// The shape OpenCode's ACP reports for an edit: the tool is named `edit`, its
+  /// title repeats the name, the file is a `path`, and the patch is under
+  /// `rawOutput.metadata.files` rather than in the content blocks.
+  it("draws an OpenCode edit as Edit with its file, and its patch as a diff", () => {
+    const file = "C:\\work\\src\\app.ts";
+    let state = applyAcpUpdate(createChatState(), {
+      sessionUpdate: "tool_call",
+      toolCallId: "call-1",
+      name: "edit",
+      title: "edit",
+      kind: "edit",
+      status: "pending",
+      rawInput: {},
+    });
+    state = applyAcpUpdate(state, {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call-1",
+      status: "in_progress",
+      locations: [{ path: file }],
+      rawInput: { path: file, oldString: "const a = 1;", newString: "const a = 2;" },
+    });
+    state = applyAcpUpdate(state, {
+      sessionUpdate: "tool_call_update",
+      toolCallId: "call-1",
+      status: "completed",
+      rawOutput: {
+        metadata: {
+          files: [{ patch: "--- app.ts\n+++ app.ts\n@@ -1 +1 @@\n-const a = 1;\n+const a = 2;\n" }],
+        },
+      },
+    });
+
+    const entry = state.entries.find((item) => item.role === "tool");
+    if (entry?.role !== "tool") throw new Error("the edit produced no tool entry");
+
+    render(
+      <Harness
+        {...base}
+        name={entry.name}
+        description={entry.description}
+        detail={entry.detail}
+        input={entry.input}
+        filePath={entry.filePath}
+        result={entry.result}
+        status={entry.status}
+      />,
+    );
+
+    expect(summary().querySelector(".tool-name")).toHaveTextContent("Edit");
+    expect(summary().querySelector(".tool-title")).toHaveTextContent(file);
+    expect(document.querySelector(".tool-preview .diff")).not.toBeNull();
     expect(document.querySelector(".tool-preview .hljs-keyword")).toHaveTextContent("const");
   });
 

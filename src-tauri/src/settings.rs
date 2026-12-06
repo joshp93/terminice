@@ -28,6 +28,19 @@ pub enum Theme {
     Light,
 }
 
+/// Which service a window starts with when it has not been chosen yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DefaultBackend {
+    /// Ask the reader at startup.
+    #[default]
+    Ask,
+    /// Start with Claude Code.
+    Claude,
+    /// Start with OpenCode.
+    Opencode,
+}
+
 /// The size the composer is drawn at before anything is changed, in CSS pixels.
 const DEFAULT_COMPOSER_FONT_SIZE: f32 = 13.5;
 
@@ -114,6 +127,8 @@ pub struct Settings {
     pub enter_behaviour: EnterBehaviour,
     /// Colour scheme.
     pub theme: Theme,
+    /// Which service a window starts with, or `ask` to show the picker.
+    pub default_backend: DefaultBackend,
     /// Size of the text in the composer, in CSS pixels.
     #[serde(deserialize_with = "deserialize_composer_font_size")]
     pub composer_font_size: FontSize,
@@ -150,6 +165,7 @@ impl Default for Settings {
         Settings {
             enter_behaviour: EnterBehaviour::default(),
             theme: Theme::default(),
+            default_backend: DefaultBackend::default(),
             composer_font_size: FontSize(DEFAULT_COMPOSER_FONT_SIZE),
             chat_font_size: FontSize(DEFAULT_CHAT_FONT_SIZE),
             font_family: String::new(),
@@ -271,13 +287,14 @@ pub fn save_settings(settings: Settings) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EnterBehaviour, FontSize, Settings, Theme};
+    use super::{DefaultBackend, EnterBehaviour, FontSize, Settings, Theme};
 
     #[test]
     fn defaults_to_send_dark_and_the_sizes_the_app_was_drawn_at() {
         let settings = Settings::default();
         assert_eq!(settings.enter_behaviour, EnterBehaviour::Send);
         assert_eq!(settings.theme, Theme::Dark);
+        assert_eq!(settings.default_backend, DefaultBackend::Ask);
         assert_eq!(settings.composer_font_size, FontSize(13.5));
         assert_eq!(settings.chat_font_size, FontSize(14.0));
         assert_eq!(settings.font_family, "");
@@ -290,6 +307,7 @@ mod tests {
         let settings = Settings {
             enter_behaviour: EnterBehaviour::Newline,
             theme: Theme::Light,
+            default_backend: DefaultBackend::Opencode,
             composer_font_size: FontSize(15.0),
             chat_font_size: FontSize(12.5),
             font_family: "JetBrainsMono Nerd Font".to_string(),
@@ -305,6 +323,7 @@ mod tests {
         let json = serde_json::to_string(&settings).expect("serialises");
         assert!(json.contains("\"enterBehaviour\":\"newline\""), "{json}");
         assert!(json.contains("\"theme\":\"light\""), "{json}");
+        assert!(json.contains("\"defaultBackend\":\"opencode\""), "{json}");
         assert!(json.contains("\"composerFontSize\":15.0"), "{json}");
         assert!(json.contains("\"chatFontSize\":12.5"), "{json}");
         assert!(
@@ -338,6 +357,14 @@ mod tests {
         let parsed: Settings = serde_json::from_str(r#"{"theme":"light"}"#).expect("parses");
         assert_eq!(parsed.input_cost_per_million, 0.0);
         assert_eq!(parsed.cache_read_cost_per_million, 0.0);
+    }
+
+    /// A settings file written before the startup-service choice still asks,
+    /// which is the behaviour that version had.
+    #[test]
+    fn a_settings_file_written_before_the_default_backend_asks() {
+        let parsed: Settings = serde_json::from_str(r#"{"theme":"light"}"#).expect("parses");
+        assert_eq!(parsed.default_backend, DefaultBackend::Ask);
     }
 
     /// The diff layout changes nothing but how a patch is drawn, so a file

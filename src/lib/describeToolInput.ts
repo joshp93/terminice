@@ -33,9 +33,9 @@ function describeFields(record: Json): string {
  * @returns The file and the text that replaces the old text.
  */
 function describeEdit(record: Json): string {
-  const path = asText(record.file_path);
-  const before = asText(record.old_string);
-  const after = asText(record.new_string);
+  const path = asText(record.file_path) || asText(record.path);
+  const before = asText(record.old_string) || asText(record.oldString);
+  const after = asText(record.new_string) || asText(record.newString);
   if (before.length === 0 && after.length === 0) return describeFields(record);
   return joinSections(path, `--- old\n${before}`, `--- new\n${after}`);
 }
@@ -77,7 +77,7 @@ export function describeToolInput(name: string, input: unknown): string {
     case "PowerShell":
       return asText(record.command) || describeFields(record);
     case "Read": {
-      const path = asText(record.file_path) || asText(record.notebook_path);
+      const path = asText(record.file_path) || asText(record.notebook_path) || asText(record.path);
       const offset = asNumber(record.offset);
       const limit = asNumber(record.limit);
       const range =
@@ -86,7 +86,8 @@ export function describeToolInput(name: string, input: unknown): string {
     }
     case "Write":
       return (
-        joinSections(asText(record.file_path), asText(record.content)) || describeFields(record)
+        joinSections(asText(record.file_path) || asText(record.path), asText(record.content)) ||
+        describeFields(record)
       );
     case "Edit":
       return describeEdit(record);

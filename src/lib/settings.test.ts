@@ -35,6 +35,7 @@ describe("saveSettings", () => {
     const settings = {
       enterBehaviour: "newline",
       theme: "light",
+      defaultBackend: "ask",
       composerFontSize: 15,
       chatFontSize: 13,
       fontFamily: "JetBrainsMono Nerd Font",

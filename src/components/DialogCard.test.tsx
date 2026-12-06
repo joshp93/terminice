@@ -9,6 +9,7 @@ import {
   type QuestionPrompt,
   readPrompt,
 } from "../lib/dialogModels";
+import { questionPrompt as openCodeQuestionPrompt } from "../lib/openCodeProtocol";
 import { DialogCard } from "./DialogCard";
 
 function supportLayoutMeasurement(): void {
@@ -391,6 +392,69 @@ describe("answering in your own words", () => {
     expect(screen.getByRole("button", { name: /Postgres/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /SQLite/ })).toBeInTheDocument();
     expect(typedRow()).toBeInTheDocument();
+  });
+
+  it("draws each OpenCode question once, without its paired free-text field", () => {
+    const prompt = openCodeQuestionPrompt("req-opencode", {
+      sessionId: "s1",
+      mode: "form",
+      toolCallId: "call-1",
+      requestedSchema: {
+        type: "object",
+        properties: {
+          q0: {
+            type: "string",
+            title: "Colour",
+            description: "Pick a colour",
+            oneOf: [
+              { const: "Red", title: "Red" },
+              { const: "Green", title: "Green" },
+            ],
+          },
+          q0_custom: {
+            type: "string",
+            title: "Colour (other)",
+            description: "Type your own answer",
+          },
+          q1: { type: "string", title: "Describe the weather" },
+          q1_custom: {
+            type: "string",
+            title: "Weather (other)",
+            description: "Type your own answer",
+          },
+          q2: {
+            type: "array",
+            title: "Last 24 hours",
+            description: "Tick every one that applies.",
+            items: {
+              anyOf: [
+                { const: "Left the house", title: "Left the house" },
+                { const: "Had a hot drink", title: "Had a hot drink" },
+              ],
+            },
+          },
+          q2_custom: {
+            type: "string",
+            title: "Last 24 hours (other)",
+            description: "Add your own answer",
+          },
+        },
+      },
+    });
+    if (!prompt) throw new Error("the elicitation produced no prompt");
+
+    render(<DialogCard prompt={prompt} onResolve={vi.fn()} />);
+
+    expect(screen.getByText("Pick a colour")).toBeInTheDocument();
+    expect(screen.getByText("Describe the weather")).toBeInTheDocument();
+    expect(screen.getByText("Tick every one that applies.")).toBeInTheDocument();
+    expect(screen.queryByText("Type your own answer")).toBeNull();
+    expect(screen.queryByText("Add your own answer")).toBeNull();
+    expect(screen.getByRole("button", { name: /Red/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Left the house/ })).toBeInTheDocument();
+    expect(screen.getByText("choose any")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: new RegExp(TYPED) })).toHaveLength(2);
+    expect(screen.getByText("type an answer")).toBeInTheDocument();
   });
 
   it("wears the same styling as the suggested options", () => {

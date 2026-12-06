@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPending } from "../lib/pendingMessages";
+import type { SessionSummary } from "../lib/sessions";
 import { compactLabel, turnLabel } from "../lib/turnStatus";
 import { type UserMessagePlacement, userMessageStep, viewportStep } from "../lib/userMessageStep";
 import type { ChatState } from "../types";
@@ -34,6 +35,12 @@ export type ChatPaneProps = {
   onExitSubagentNav?: () => void;
   /** Stops a local command that is still running. */
   onStopShell?: (id: string) => void;
+  /** The five most recent sessions, shown before anything has been said. */
+  recent?: SessionSummary[];
+  /** Opens one of the recent sessions. */
+  onResume?: (id: string) => void;
+  /** Whether this backend can reopen a past session. */
+  canResume?: boolean;
 };
 
 /** How long a revealed entry stays lit. */
@@ -104,6 +111,9 @@ export function ChatPane({
   subagentNav = false,
   onExitSubagentNav,
   onStopShell,
+  recent = [],
+  onResume,
+  canResume = true,
 }: ChatPaneProps) {
   const endRef = useRef<HTMLDivElement | null>(null);
   const scrollerRef = useRef<HTMLDivElement | null>(null);
@@ -477,7 +487,7 @@ export function ChatPane({
         onScroll={onScroll}
       >
         <ExpansionProvider value={expansion}>
-          {empty && <EmptyChat />}
+          {empty && <EmptyChat recent={recent} onResume={onResume} canResume={canResume} />}
           {state.entries
             .filter((entry) => !isPending(entry))
             .map((entry) => (

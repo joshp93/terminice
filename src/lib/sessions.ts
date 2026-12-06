@@ -9,6 +9,8 @@ export type SessionSummary = {
   bytes: number;
   /** The first thing that was asked, for recognition. */
   preview: string;
+  /** The service's own name for the session, when it has one. */
+  title?: string;
   /** True when this session is still loaded and can be reattached to. */
   live: boolean;
 };

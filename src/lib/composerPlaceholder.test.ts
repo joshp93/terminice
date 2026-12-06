@@ -9,6 +9,15 @@ describe("composerPlaceholder", () => {
     expect(text).toContain("Shift+Enter for a new line");
   });
 
+  it("names the service the window is driving", () => {
+    expect(composerPlaceholder({ enterBehaviour: "send", dictates: false })).toContain(
+      "Message Claude",
+    );
+    expect(
+      composerPlaceholder({ enterBehaviour: "send", dictates: false, service: "OpenCode" }),
+    ).toContain("Message OpenCode");
+  });
+
   it("says Enter breaks the line when that is what it is set to", () => {
     const text = composerPlaceholder({ enterBehaviour: "newline", dictates: false });
     expect(text).toContain("Enter for a new line");

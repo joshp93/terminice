@@ -123,6 +123,16 @@ export type ChatEntry =
       entries: ChatEntry[];
       /** How long the CLI last said the agent had been running. */
       elapsedSeconds?: number;
+      /** Assistant text still streaming inside the child session. */
+      streaming?: string;
+      /** Reasoning text still streaming inside the child session. */
+      streamingThinking?: string;
+    }
+  | {
+      id: string;
+      role: "plan";
+      /** The plan the agent published, as Markdown. */
+      text: string;
     }
   | {
       id: string;
@@ -209,6 +219,14 @@ export type ChatState = {
   fastMode: FastModeState;
   /** Why fast mode is not serving, when the CLI gives a reason. */
   fastModeReason: string | null;
+  /** The service's own name for this session, when it has one. */
+  sessionName?: string | null;
+  /** Reasoning text that has arrived but has not been committed to an entry. */
+  streamingThinking?: string;
+  /** Text of a compaction summary that is still streaming. */
+  compactionSummary?: string;
+  /** The plan the agent last published, if it published one. */
+  plan?: string;
 };
 
 /**
@@ -239,6 +257,10 @@ export function createChatState(): ChatState {
     suggestion: null,
     fastMode: "off",
     fastModeReason: null,
+    sessionName: null,
+    streamingThinking: "",
+    compactionSummary: "",
+    plan: "",
   };
 }
 
@@ -248,10 +270,15 @@ export type EnterBehaviour = "send" | "newline";
 /** Colour scheme for the whole application. */
 export type ThemeName = "dark" | "light";
 
+/** Which service a window starts with, or ask at startup. */
+export type DefaultBackend = "ask" | "claude" | "opencode";
+
 /** Settings persisted to `~/.config/terminice-settings.json`. */
 export type Settings = {
   enterBehaviour: EnterBehaviour;
   theme: ThemeName;
+  /** Which service a window starts with, or `ask` to show the picker. */
+  defaultBackend: DefaultBackend;
   /** Size of the text in the composer, in CSS pixels. */
   composerFontSize: number;
   /** Size of the text in the transcript, in CSS pixels. */
@@ -319,6 +346,7 @@ export function createDefaultSettings(): Settings {
   return {
     enterBehaviour: "send",
     theme: "dark",
+    defaultBackend: "ask",
     composerFontSize: DEFAULT_COMPOSER_FONT_SIZE,
     chatFontSize: DEFAULT_CHAT_FONT_SIZE,
     fontFamily: BUILT_IN_FONT_VALUE,

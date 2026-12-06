@@ -217,6 +217,72 @@ body {
 
 .session-agent {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.agent-caret {
+  font-size: 9px;
+  opacity: 0.65;
+}
+
+.agent-switcher {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.agent-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 50;
+  min-width: 220px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel-raised);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);
+}
+
+.agent-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.agent-menu-item:hover,
+.agent-menu-item:focus-visible {
+  background: var(--panel);
+}
+
+.agent-menu-item.current {
+  background: var(--accent-wash);
+}
+
+.agent-menu-name {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.agent-menu-detail {
+  color: var(--text-dim);
+  font-size: 11px;
 }
 
 .session-item {
@@ -890,6 +956,209 @@ body {
   font-size: 1em;
   font-style: italic;
   text-align: center;
+}
+
+.backend-picker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 24px;
+}
+
+.backend-picker-card {
+  width: min(560px, 100%);
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--panel-raised);
+}
+
+.backend-picker-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+
+.backend-picker-subtitle {
+  margin: 0 0 20px;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.backend-options {
+  display: grid;
+  gap: 12px;
+}
+
+.backend-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.backend-option:hover,
+.backend-option:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.backend-option-name {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.backend-option-detail {
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.backend-default {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.recent-sessions {
+  width: min(520px, 100%);
+}
+
+.recent-title {
+  margin: 0 0 8px;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.recent-list {
+  display: grid;
+  gap: 4px;
+}
+
+.recent-session {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.recent-session:hover,
+.recent-session:focus-visible {
+  border-color: var(--border);
+  background: var(--accent-wash);
+}
+
+.recent-key {
+  flex: 0 0 auto;
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.recent-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-time {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.confirm-dialog {
+  width: min(460px, 100%);
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--panel-raised);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+.confirm-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.confirm-message {
+  margin: 0 0 18px;
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.confirm-cancel {
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.confirm-accept {
+  padding: 7px 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.confirm-cancel:hover,
+.confirm-cancel:focus-visible {
+  border-color: var(--accent);
+}
+
+.bubble.plan {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-wash);
 }
 
 /* The row exists so the pane has something to scroll to and light up when the

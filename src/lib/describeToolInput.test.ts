@@ -35,6 +35,20 @@ describe("describeToolInput", () => {
     ).toBe("src/app.ts\n\n--- old\nconst a = 1;\n\n--- new\nconst a = 2;");
   });
 
+  it("reads the camelCase keys a service sends instead of Claude's", () => {
+    expect(
+      describeToolInput("Edit", {
+        path: "src/app.ts",
+        oldString: "const a = 1;",
+        newString: "const a = 2;",
+      }),
+    ).toBe("src/app.ts\n\n--- old\nconst a = 1;\n\n--- new\nconst a = 2;");
+    expect(describeToolInput("Read", { path: "src/App.tsx" })).toBe("src/App.tsx");
+    expect(describeToolInput("Write", { path: "src/app.ts", content: "const a = 1;" })).toBe(
+      "src/app.ts\n\nconst a = 1;",
+    );
+  });
+
   it("shows a search pattern and the path it is limited to", () => {
     expect(describeToolInput("Grep", { pattern: "TODO", path: "src" })).toBe("TODO\n\nin src");
   });

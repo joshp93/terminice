@@ -1,3 +1,5 @@
+import type { AgentBackend, AgentCapabilities } from "../hooks/agentSession";
+import { CLAUDE_CAPABILITIES } from "../hooks/agentSession";
 import { CLAUDE_CONFIG_KEYS, describePermissionMode, PERMISSION_MODES } from "./claudeConfig";
 import type {
   AgentInfo,
@@ -9,6 +11,7 @@ import type {
   SlashCommandInfo,
 } from "./controlProtocol";
 import { rankByMatch } from "./fuzzyMatch";
+import { modifierShortcut } from "./modifierShortcut";
 import type { SessionSummary } from "./sessions";
 
 /** One row in the slash menu, or in a submenu it opens. */
@@ -57,6 +60,10 @@ export type SlashMenuHost = {
   refreshSessions: () => void;
   /** Refreshes MCP status; called when its submenu opens. */
   refreshMcp: () => void;
+  /** What the active backend supports. Defaults to every Claude feature. */
+  capabilities?: AgentCapabilities;
+  /** The service in use, for labels and the mode picker. */
+  backend?: AgentBackend;
 };
 
 /**
@@ -371,14 +378,14 @@ function resumeEntry(
           entry({
             id: "resume:none",
             label: "No past sessions here",
-            detail: "Sessions are read from ~/.claude/projects",
+            detail: "Nothing has been run in this directory yet",
           }),
         ];
       }
       return sessions.map((session) =>
         entry({
           id: `resume:${session.id}`,
-          label: session.preview || session.id.slice(0, 8),
+          label: session.title || session.preview || session.id.slice(0, 8),
           detail: session.live
             ? "Still running — reopening restores any waiting prompt"
             : formatSessionTime(session.modified),
@@ -400,23 +407,26 @@ function resumeEntry(
 function buildCurated(host: SlashMenuHost): Map<string, MenuEntry> {
   const catalogue = host.catalogue;
   const send = host.runCommand;
+  const capabilities = host.capabilities ?? CLAUDE_CAPABILITIES;
   const curated = new Map<string, MenuEntry>();
 
   curated.set("model", modelEntry(catalogue?.models ?? [], host.currentModel, host.setModel));
   curated.set("effort", effortEntry(catalogue?.models ?? [], send));
-  curated.set("config", configEntry(send, host));
-  curated.set("mcp", mcpEntry(host.mcpServers, send, host.refreshMcp));
+  if (host.backend !== "opencode") curated.set("config", configEntry(send, host));
+  if (capabilities.mcp) curated.set("mcp", mcpEntry(host.mcpServers, send, host.refreshMcp));
   curated.set("context", contextEntry(host.contextUsage, send));
-  curated.set(
-    "output-style",
-    valueEntry(
+  if ((catalogue?.availableOutputStyles.length ?? 0) > 0) {
+    curated.set(
       "output-style",
-      "Choose how Claude writes",
-      catalogue?.availableOutputStyles ?? [],
-      catalogue?.outputStyle ?? "",
-      send,
-    ),
-  );
+      valueEntry(
+        "output-style",
+        "Choose how Claude writes",
+        catalogue?.availableOutputStyles ?? [],
+        catalogue?.outputStyle ?? "",
+        send,
+      ),
+    );
+  }
   curated.set(
     "clear",
     entry({
@@ -587,6 +597,47 @@ function skillsEntry(skills: string[] = [], send: (command: string) => void): Me
 export function buildRootEntries(host: SlashMenuHost): MenuEntry[] {
   const curated = buildCurated(host);
   const fill = host.fillComposer ?? host.runCommand;
+  const capabilities = host.capabilities ?? CLAUDE_CAPABILITIES;
+
+  const modeEntry: MenuEntry | null = capabilities.permissionModes
+    ? host.backend === "opencode"
+      ? entry({
+          id: "terminice:mode",
+          label: "Agent mode",
+          detail: `Currently ${describePermissionMode(host.permissionMode)}`,
+          hint: `${modifierShortcut("M")} cycles`,
+          submenu: () => {
+            const agents = host.catalogue?.agents ?? [];
+            return agents.length === 0
+              ? [entry({ id: "mode:none", label: "No agent modes" })]
+              : agents.map((agent) =>
+                  entry({
+                    id: `mode:${agent.name}`,
+                    label: describePermissionMode(agent.name),
+                    detail: agent.description,
+                    selected: agent.name === host.permissionMode,
+                    run: () => host.setPermissionMode(agent.name),
+                  }),
+                );
+          },
+        })
+      : entry({
+          id: "terminice:mode",
+          label: "Permission mode",
+          detail: `Currently ${describePermissionMode(host.permissionMode)}`,
+          hint: `${modifierShortcut("M")} cycles`,
+          submenu: () =>
+            PERMISSION_MODES.map((mode) =>
+              entry({
+                id: `mode:${mode}`,
+                label: describePermissionMode(mode),
+                detail: mode,
+                selected: mode === host.permissionMode,
+                run: () => host.setPermissionMode(mode),
+              }),
+            ),
+        })
+    : null;
 
   const commands = host.catalogue?.commands ?? [];
   const curatedOrder = [
@@ -614,29 +665,20 @@ export function buildRootEntries(host: SlashMenuHost): MenuEntry[] {
     entry({
       id: "terminice:settings",
       label: "Terminice settings",
-      detail: "Theme and Enter key behaviour",
-      hint: "not a Claude command",
+      detail: "Theme, startup service and Enter key behaviour",
+      hint: "not an agent command",
       run: host.openTerminiceSettings,
     }),
-    resumeEntry(host.sessions, host.resumeSession, host.refreshSessions),
-    pluginsEntry(host.plugins, host.skills, host.runCommand),
-    skillsEntry(host.skills, host.runCommand),
-    entry({
-      id: "terminice:mode",
-      label: "Permission mode",
-      detail: `Currently ${describePermissionMode(host.permissionMode)}`,
-      hint: "Shift+Tab cycles",
-      submenu: () =>
-        PERMISSION_MODES.map((mode) =>
-          entry({
-            id: `mode:${mode}`,
-            label: describePermissionMode(mode),
-            detail: mode,
-            selected: mode === host.permissionMode,
-            run: () => host.setPermissionMode(mode),
-          }),
-        ),
-    }),
+    ...(capabilities.resume
+      ? [resumeEntry(host.sessions, host.resumeSession, host.refreshSessions)]
+      : []),
+    ...(capabilities.plugins
+      ? [
+          pluginsEntry(host.plugins, host.skills, host.runCommand),
+          skillsEntry(host.skills, host.runCommand),
+        ]
+      : []),
+    ...(modeEntry ? [modeEntry] : []),
     ...leading,
     ...rest,
   ];

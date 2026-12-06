@@ -149,6 +149,16 @@ export function SettingsMenu({ settings, onChange, open, onOpenChange, voice }: 
             ]}
             onSelect={(theme) => onChange({ ...settings, theme })}
           />
+          <SegmentedChoice
+            label="Startup service"
+            value={settings.defaultBackend}
+            options={[
+              { value: "ask", label: "Ask" },
+              { value: "claude", label: "Claude Code" },
+              { value: "opencode", label: "OpenCode" },
+            ]}
+            onSelect={(defaultBackend) => onChange({ ...settings, defaultBackend })}
+          />
           <FontSizeStepper
             label="Composer text"
             value={settings.composerFontSize}

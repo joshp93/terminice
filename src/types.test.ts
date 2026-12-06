@@ -58,6 +58,7 @@ describe("createDefaultSettings", () => {
     expect(createDefaultSettings()).toEqual({
       enterBehaviour: "send",
       theme: "dark",
+      defaultBackend: "ask",
       composerFontSize: DEFAULT_COMPOSER_FONT_SIZE,
       chatFontSize: DEFAULT_CHAT_FONT_SIZE,
       fontFamily: BUILT_IN_FONT_VALUE,

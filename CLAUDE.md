@@ -159,6 +159,59 @@ it with the user rather than quietly changing it.
   arrives, so the display cap cannot eat the model's 30,000 characters. Do not read the model's
   copy back out of the transcript entry.
 
+## Backends
+
+The window drives one of two services. The launch picker (unless `defaultBackend`
+names one) chooses the first; the service name in the title bar is a switcher and
+asks for confirmation before starting a new session in the other service.
+
+- **Claude Code** — `src-tauri/src/claude.rs` spawns `claude` over its stream-json
+  control channel. `useClaudeChat` and `claudeProtocol.ts` own that protocol.
+- **OpenCode** — `src-tauri/src/opencode.rs` spawns `opencode acp` and pumps
+  newline-delimited JSON-RPC. `src/lib/acp.ts` is the client,
+  `src/lib/openCodeProtocol.ts` maps ACP `session/update` notifications into
+  `ChatEntry[]`, and `useOpenCodeChat` owns the session.
+- Both hooks return `AgentSession` from `src/hooks/agentSession.ts`;
+  `useAgentChat` dispatches to the chosen one, and `AgentCapabilities` gates what
+  a backend does not expose. The UI consumes the same `ChatState`/`ChatEntry`
+  model for both.
+- Session names come from the service: OpenCode's `session_info_update.title`,
+  and Claude Code's transcript `slug` when the record carries one. Older Claude
+  transcripts have no slug, so the first prompt is the fallback.
+- `files.rs` supplies `@` suggestions for OpenCode because ACP has no
+  file-suggestion method. **A new session is created by its first message.** `session/new` is a
+  write to the service's own history, so a window that was only opened left a "New session"
+  entry in the recent list and the `/resume` menu; `bootstrap` now stops after `initialize` and
+  the session list, and `send` creates the session before starting the first turn. The model and
+  mode are only known once a session exists, which is why the header's mode button is hidden
+  while there is none. Queued messages are client-side for OpenCode because
+  ACP accepts one prompt at a time, so a message that leaves the queue is moved to the end
+  of the transcript as it is taken up: it was appended while the previous answer was still
+  uncommitted, and its place is after that answer rather than before it. A turn ending
+  leaves the rest queued — the opposite of Claude, whose CLI takes them all at the
+  boundary — which is what `withAcpTurnOver` is for, and an interrupt or an exit drops them
+  because they were never sent. OpenCode plans are transcript entries rather than an
+  approval card, and its modes are the agent list, not Claude's five permission modes.
+- **ACP names its tools its own way, and the cards only speak Claude's.** `read`, `edit`,
+  `write`, `shell`, `grep` are normalised in `openCodeProtocol.ts` (`displayToolName`) to
+  `Read`, `Edit`, `Write`, `Bash`, `Grep`, which is what the language lookup, the input
+  renderers and the permission card key on. An ACP `title` that only repeats the tool's own
+  name is dropped rather than drawn twice; a shell's title becomes the command, which is the
+  one case where it says something the name does not. **An edit's result is the unified
+  patch**, taken from `rawOutput.metadata.files[].patch` rather than from the content blocks:
+  the content diff carries no hunk header, so the card would draw it as plain text instead of
+  the two-column view. The content diff is the fallback, given a synthetic `@@` line so it is
+  still recognised as a patch. A read's text opens with a line naming the file and range,
+  which the header already says, so it is taken off before the code is highlighted.
+- **An elicitation pairs each question with a `<key>_custom` field, and that field is not a
+  question.** OpenCode sends a question as `q0` plus a `q0_custom` free-text field, which is
+  where an answer of the reader's own is sent; `questionPrompt` leaves the latter out, so each
+  question is drawn once instead of twice. The choices live under `oneOf` for a single answer
+  and under `items.anyOf` for a tick-any one — both are read — with the option's label in
+  `const`/`title` and its explanation in `description`, which is the subtitle. A question with
+  no choices is free text and is drawn with only the typed-answer row, labelled "type an
+  answer".
+
 ## Code style
 
 - **Functional style.** Small functions with a single responsibility.
@@ -392,8 +445,9 @@ it with the user rather than quietly changing it.
   it asks the managers rather than running a profile: `fnm env --json` for fnm (its
   multishell is prepended to `PATH`), the symlink `nvm use` repoints for nvm-windows, and
   `alias/default` plus `versions/node` for the original nvm. The variables are applied with
-  `Command::envs` at the two spawn sites, `claude.rs` and `shell.rs`, so Claude's own tools
-  and `!` commands both see them. **It is the reader's setting, not a default behaviour**:
+  `Command::envs` at the spawn sites, `claude.rs`, `opencode.rs` and `shell.rs`, so Claude's
+  own tools, OpenCode's tools and `!` commands all see them. **It is the reader's setting,
+  not a default behaviour**:
   `nodeVersionManager` is passed per spawn from the frontend (through a ref, so changing it
   does not rebuild the spawn callback and restart the session), and `NodeEnvironment::vars`
   returns nothing when it is off. The lookup itself runs at most once, the first time a
@@ -407,6 +461,24 @@ it with the user rather than quietly changing it.
   does. None of the three follows a per-project `.nvmrc` or `.node-version` — that needs
   `nvm use`/`fnm use` for the directory, and the Bash tool's own shell never loads the
   profile that would do it.
+- **The environment also decides which `opencode` is started.** `opencode_binary` searches
+  the `PATH` the session is about to be given rather than only the one this process
+  inherited. The two can name different installs: a terminal launch finds the fnm
+  multishell's OpenCode, while Explorer's `PATH` — all a Start menu launch has — can only
+  see an older global install. An old enough OpenCode rejects the current `opencode.json`
+  on `mcp.servers` and exits 1 before ACP begins, which looks like a broken session rather
+  than a second binary. Searching the session's own `PATH` keeps both launches on the same
+  binary and version. The exit code is logged at error level, and what the process wrote to
+  stderr is shown in the transcript, because the code on its own says nothing.
+- **Each integrity level gets its own WebView2 profile.** The window is built in `setup` rather
+  than from the config (`create: false`), because its profile depends on the level this process
+  runs at. WebView2 keys a browser process by its profile directory, and a normal window
+  attached to an elevated instance's browser receives **no input at all** — it draws and
+  updates, but clicks and keys never reach the page, so the composer cannot be focused or
+  typed into. `webview_profile.rs` names the directory `EBWebView-elevated` or
+  `EBWebView-standard`, so the two levels cannot end up sharing one browser. The level is read
+  from `whoami /groups` rather than the token: the crate forbids `unsafe`, and the
+  integrity-level SIDs are the stable part of that output.
 - **Local command output is delivered with the next message, not sent immediately.** A
   user message is what starts a turn, so sending `!ls` output on its own would make Claude
   reply to a command the user ran for their own benefit. `shellContextRef` holds it until
@@ -691,6 +763,14 @@ it with the user rather than quietly changing it.
   which is why `TERMINICE` finds nothing and `Apps\Term` answers with paths that carry
   capital letters. Lowercasing the query would "fix" that and cost the ability to narrow
   by case, which is the terminal's behaviour too.
+- **The OpenCode suggestion list is built here, and off the window's thread.** OpenCode has no
+  `file_suggestions` request to forward, so `files.rs` does it: `git ls-files` first, and a
+  bounded walk only where git has nothing to say. The command is `async` on purpose — a
+  synchronous Tauri command responds inline on WebView2's thread, and walking a home
+  directory (which is where a Start-menu launch opens) takes seconds, which Windows treats
+  as a hung window and offers to close. The index is kept for 30 seconds per directory, so
+  the characters that follow the `@` filter a list that already exists instead of walking
+  again, and `AppData` and the other caches are never entered.
 - **Fast mode needs an opt-in, and an organisation can override it anyway.** `/fast` exists
   as a builtin and refuses in an SDK session with `fast_mode_disabled_reason:
   "sdk_opt_in_required"` until the session passes `--settings {"fastMode":true}`; with that,

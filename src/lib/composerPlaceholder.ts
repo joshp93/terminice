@@ -7,6 +7,8 @@ export type PlaceholderState = {
   enterBehaviour: EnterBehaviour;
   /** Whether the microphone and the model are ready to dictate. */
   dictates: boolean;
+  /** The service the window is driving, for the opening word. */
+  service?: string;
 };
 
 /**
@@ -33,5 +35,5 @@ export function composerPlaceholder(state: PlaceholderState): string {
     entering,
   ].filter((part): part is string => part !== null);
 
-  return `Message Claude — ${parts.join(", ")}`;
+  return `Message ${state.service ?? "Claude"} — ${parts.join(", ")}`;
 }

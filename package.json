@@ -1,9 +1,9 @@
 {
   "name": "terminice",
   "private": true,
-  "version": "1.5.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "A chat client for Claude Code",
+  "description": "A chat client for Claude Code and OpenCode",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

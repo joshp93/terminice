@@ -1,9 +1,9 @@
 # terminice
 
-A chat client for Claude Code.
+A chat client for Claude Code and OpenCode.
 
-Drives `claude` over its own streaming JSON protocol and renders the conversation as
-Markdown, with a rich composer that writes the Markdown for you.
+Drives either service over its own structured streaming protocol and renders the
+conversation as Markdown, with a rich composer that writes the Markdown for you.
 
 ---
 
@@ -42,8 +42,8 @@ Markdown, with a rich composer that writes the Markdown for you.
 - **Slash menu** — `/` opens a filterable list of all 74 commands, with real pickers for
   models, effort, permissions, MCP servers and Claude's own settings.
 - **`@` file mentions** — two characters after an `@` open a menu of matching files, built
-  from the CLI's own index rather than a directory walk of our own, so it agrees with what
-  Claude Code's terminal offers.
+  from the service's own index where it has one — Claude Code's, or git for OpenCode, with a
+  bounded walk only where git has nothing to say — so it agrees with what the terminal offers.
 - **Dictation** — hold the space bar for half a second and speak. The spaces the hold typed
   are taken back and the words land where the caret was, punctuated and capitalised. The
   engine is Whisper, running on this machine: nothing is sent anywhere.
@@ -72,9 +72,22 @@ Markdown, with a rich composer that writes the Markdown for you.
 | Layer | Choice |
 |---|---|
 | Shell | Tauri 2 — native window, system webview (WebView2 on Windows) |
-| Backend | Rust, spawning `claude` and speaking its stream-json protocol |
+| Backend | Rust, spawning `claude` over stream-json or `opencode acp` over the Agent Client Protocol |
 | Composer | CodeMirror 6, Markdown as the source of truth |
 | Transcript | `react-markdown` + `remark-gfm`, sanitised, `rehype-highlight` |
+
+### Backends
+
+The first launch asks which service to drive; **Settings → Startup service** can
+choose a default so it does not ask. The service name in the title bar opens a
+switcher, and switching asks for confirmation because it starts a new session in
+the other service. The current session is saved by the service and appears in
+the recent-sessions list.
+
+Claude Code is driven over its long-lived stream-json control channel. OpenCode
+is driven over ACP (`opencode acp`), a newline-delimited JSON-RPC protocol over
+stdin and stdout. Both are presented through the same session API, so the
+transcript, composer, approvals and settings are shared.
 
 Three decisions are load-bearing; the reasoning is recorded in [CLAUDE.md](CLAUDE.md).
 
@@ -89,7 +102,7 @@ for ConPTY packaging and an escape-sequence attack surface without earning it.
 **The composer sends literal Markdown.** The rich view is a rendering of the same bytes,
 so what the transcript shows is what was sent.
 
-### How a message flows
+### How a Claude Code message flows
 
 ```
 composer (Markdown) → send_claude_line → claude stdin   (NDJSON)
@@ -105,6 +118,19 @@ approvals, the command catalogue and the context reading possible.
 The session is started with `--permission-prompt-tool stdio`. Without it the CLI has
 nobody to ask, so anything that would prompt is silently **denied** rather than offered.
 
+### How an OpenCode message flows
+
+```
+composer (Markdown) → session/prompt → opencode acp stdin   (JSON-RPC)
+opencode acp stdout → session/update → applyAcpUpdate → chat transcript
+```
+
+One long-lived `opencode acp` process serves a session. Permissions, questions,
+compaction, usage, commands and child sessions all arrive as `session/update`
+notifications on the same channel; the client answers `session/request_permission`
+and `elicitation/create` requests. OpenCode keeps its own session history, and
+`session/load` replays it when a recent session is reopened.
+
 ---
 
 ## Prerequisites
@@ -116,7 +142,8 @@ nobody to ask, so anything that would prompt is silently **denied** rather than 
 | **MSVC C++ Build Tools** | **Required on Windows.** Rust's default host triple is `x86_64-pc-windows-msvc`, which needs `link.exe` |
 | **CMake and LLVM** | **Only to build from source.** The speech engine compiles whisper.cpp and generates its bindings with bindgen, which loads libclang |
 | **WebView2 runtime** | Preinstalled on Windows 11 |
-| **Claude Code CLI** | Required — this app drives it |
+| **Claude Code CLI** | Required for the Claude Code backend |
+| **OpenCode CLI** | Required for the OpenCode backend; `opencode auth login` first |
 
 ```powershell
 winget install --id Microsoft.VisualStudio.2022.BuildTools `
@@ -202,6 +229,7 @@ writing it back over yours.
 |---|---|---|---|
 | `enterBehaviour` | `send` \| `newline` | `send` | What Enter does in the composer |
 | `theme` | `dark` \| `light` | `dark` | Colour scheme |
+| `defaultBackend` | `ask` \| `claude` \| `opencode` | `ask` | Which service a window starts with, or ask at launch |
 | `voiceEnabled` | `true` \| `false` | `false` | Whether holding the space bar dictates |
 | `nodeVersionManager` | `true` \| `false` | `true` | Ask fnm or nvm where node is, when it is not on `PATH` |
 | `inputCostPerMillion` | number | `0` | Dollars per million input tokens, for a model the CLI cannot price |
@@ -212,6 +240,7 @@ writing it back over yours.
 | Variable | Effect |
 |---|---|
 | `TERMINICE_CLAUDE_BINARY` | Full path to the `claude` executable, when it is not on `PATH` |
+| `TERMINICE_OPENCODE_BINARY` | Full path to the `opencode` executable, when it is not on `PATH` |
 
 ### Logging
 
@@ -492,6 +521,25 @@ PipeWire or PulseAudio holds the ALSA `default` device, so cpal needs its
 `pipewire`/`pulseaudio` features there.
 
 ## Known limitations
+
+- **The OpenCode backend hides the Claude-only features rather than faking them.**
+  Hooks, fast mode, prompt suggestions, MCP/plugin listing and Claude's five
+  permission modes are not exposed by ACP, so those controls are absent while
+  OpenCode is active. OpenCode's agent modes (Build, Plan) appear in the mode
+  picker instead.
+- **OpenCode's `@` suggestions come from terminice's own index.** ACP has no
+  file-suggestion method, so `files.rs` uses `git ls-files` with a directory
+  walk as the fallback.
+- **OpenCode queued messages are kept by terminice.** ACP accepts one prompt at
+  a time, so a message sent mid-turn waits here and is handed over when the
+  current turn ends.
+- **OpenCode plans appear in the transcript, not as an approval gate.** ACP
+  reports a plan as an update, so there is no Start/Keep-planning card.
+- **The context bar uses the used/size figures OpenCode reports.** The category
+  breakdown is Claude Code's own `/context` reading.
+- **OpenCode sessions are named by the service.** Claude Code transcripts carry a
+  `slug` in newer versions; older transcripts have none and fall back to the
+  first prompt.
 
 - **Fast mode is off unless your organisation allows it.** `/fast` refuses in a session
   driven over stream-json until that session opts in, so the app passes

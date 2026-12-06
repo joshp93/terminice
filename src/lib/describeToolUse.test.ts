@@ -14,6 +14,7 @@ describe("describeToolUse", () => {
   it("shows the file path for the file tools", () => {
     for (const name of ["Read", "Write", "Edit"]) {
       expect(describeToolUse(name, { file_path: "src/main.tsx" })).toBe("src/main.tsx");
+      expect(describeToolUse(name, { path: "src/main.tsx" })).toBe("src/main.tsx");
     }
   });
 

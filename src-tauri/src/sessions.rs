@@ -20,6 +20,8 @@ pub struct SessionSummary {
     pub bytes: u64,
     /// The first thing the user asked, for recognition.
     pub preview: String,
+    /// The service's own name for the session, when its transcript carries one.
+    pub title: String,
 }
 
 /// Returns the transcript directory for a working directory.
@@ -554,7 +556,7 @@ pub fn read_session_replay(cwd: String, id: String, limit: usize) -> Vec<serde_j
 
 #[cfg(test)]
 mod tests {
-    use super::{is_spoken_message, is_user_prompt, replay_records, replay_start};
+    use super::{is_spoken_message, is_user_prompt, read_title, replay_records, replay_start};
     use serde_json::json;
     use std::path::Path;
 
@@ -733,6 +735,22 @@ mod tests {
 
         std::fs::remove_dir_all(&dir).ok();
     }
+
+    #[test]
+    fn reads_the_service_session_name_from_the_transcript() {
+        let dir = std::env::temp_dir().join(format!("terminice-title-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).expect("the folder");
+        let path = dir.join("session.jsonl");
+        std::fs::write(
+            &path,
+            "{\"type\":\"user\"}\n{\"type\":\"assistant\",\"slug\":\"linear-fluttering-fern\"}\n",
+        )
+        .expect("the transcript");
+
+        assert_eq!(read_title(&path), "linear-fluttering-fern");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
 }
 
 /// Path of the record of sessions left waiting on a decision.
@@ -819,6 +837,7 @@ pub fn list_sessions(cwd: String, limit: usize) -> Vec<SessionSummary> {
                     modified,
                     bytes: metadata.len(),
                     preview: String::new(),
+                    title: String::new(),
                 },
             ))
         })
@@ -831,7 +850,34 @@ pub fn list_sessions(cwd: String, limit: usize) -> Vec<SessionSummary> {
         .into_iter()
         .map(|(path, mut summary)| {
             summary.preview = read_preview(&path);
+            summary.title = read_title(&path);
             summary
         })
         .collect()
+}
+
+/// Reads the service's own session name from a transcript.
+///
+/// Claude Code writes a `slug` on its records, and the first one found is the
+/// name the service itself uses for the conversation. The read stops as soon as
+/// a slug is found, so a large transcript is not parsed just to name it.
+fn read_title(path: &Path) -> String {
+    let Ok(file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    for line in std::io::BufReader::new(file)
+        .lines()
+        .take(50)
+        .map_while(Result::ok)
+    {
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&line) else {
+            continue;
+        };
+        if let Some(slug) = value.get("slug").and_then(|value| value.as_str()) {
+            if !slug.is_empty() {
+                return slug.to_string();
+            }
+        }
+    }
+    String::new()
 }

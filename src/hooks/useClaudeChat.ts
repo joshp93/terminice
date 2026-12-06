@@ -49,6 +49,7 @@ import {
 import { runShellCommand, type ShellEvent, stopShellCommand } from "../lib/shell";
 import { suggestionQuery } from "../lib/suggestionQuery";
 import { type ChatState, type ClaudeEvent, createChatState } from "../types";
+import { type AgentSession, CLAUDE_CAPABILITIES } from "./agentSession";
 
 /** A loaded Claude session, whether or not it is the one on screen. */
 type SessionRecord = {
@@ -63,33 +64,8 @@ type SessionRecord = {
   interrupted: boolean;
 };
 
-/** The session API the UI consumes. */
-export type ClaudeSession = {
-  state: ChatState;
-  status: string;
-  /** The prompt the CLI is waiting on, if any. */
-  prompt: Prompt | null;
-  /** Sessions the resume menu can offer: loaded ones first, then transcripts. */
-  resumable: SessionSummary[];
-  send: (text: string) => void;
-  /** Takes a message back out of the CLI's queue, before it has run. */
-  unqueue: (id: string) => void;
-  runShell: (command: string) => void;
-  /** Stops a local command that is still running. */
-  stopShell: (id: string) => void;
-  interrupt: () => void;
-  resolve: (resolution: PromptResolution) => void;
-  setPermissionMode: (mode: string) => void;
-  setModel: (value: string) => void;
-  cyclePermissionMode: () => void;
-  refreshSessions: () => void;
-  refreshMcp: () => void;
-  startNew: () => void;
-  resume: (id: string) => void;
-  notice: (text: string) => void;
-  /** Paths matching what is being typed after an `@`, for the composer's menu. */
-  suggestFiles: (query: string) => Promise<string[]>;
-};
+/** The Claude session API, which is the shared {@link AgentSession}. */
+export type ClaudeSession = AgentSession;
 
 /** How many finished-but-loaded sessions to keep before closing the oldest. */
 const MAX_PARKED = 3;
@@ -111,7 +87,11 @@ const EMPTY_STATE = createChatState();
  *   is, when it was not inherited on `PATH`.
  * @returns The active session, and the operations the UI needs.
  */
-export function useClaudeChat(cwd: string | null, nodeVersionManager = true): ClaudeSession {
+export function useClaudeChat(
+  cwd: string | null,
+  nodeVersionManager = true,
+  enabled = true,
+): AgentSession {
   const storeRef = useRef(new Map<string, SessionRecord>());
   const activeRef = useRef<string | null>(null);
   const repliesRef = useRef(new Map<string, (envelope: ControlEnvelope) => void>());
@@ -402,7 +382,19 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
         applyClaudeMessage(state, message, { interrupted: stopping }),
       );
 
-      if (type === "result") askContext(backendId);
+      if (type === "result") {
+        askContext(backendId);
+        const sessionId = storeRef.current.get(backendId)?.state.sessionId;
+        const dir = cwdRef.current;
+        if (sessionId && dir) {
+          void listSessions(dir, 25).then((sessions) => {
+            const title = sessions.find((session) => session.id === sessionId)?.title;
+            if (title) {
+              patchState(backendId, (state) => ({ ...state, sessionName: title }));
+            }
+          });
+        }
+      }
     },
     [enqueuePrompt, patchState, askContext, settleInterrupt],
   );
@@ -416,7 +408,14 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
    *   whether to report a decision that was lost when the app last closed.
    */
   const spawn = useCallback(
-    (options: { resume?: string; replay?: boolean; announceInterrupted?: boolean } = {}) => {
+    (
+      options: {
+        resume?: string;
+        replay?: boolean;
+        announceInterrupted?: boolean;
+        title?: string;
+      } = {},
+    ) => {
       const dir = cwdRef.current;
       if (dir === null) return;
 
@@ -448,7 +447,9 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
           );
           storeRef.current.set(id, {
             backendId: id,
-            state: createChatState(),
+            state: options.title
+              ? { ...createChatState(), sessionName: options.title }
+              : createChatState(),
             prompts: [],
             status: "running",
             parked: false,
@@ -496,7 +497,7 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
   );
 
   useEffect(() => {
-    if (cwd === null) return;
+    if (cwd === null || !enabled) return;
     cwdRef.current = cwd;
     loadTranscripts();
     spawn();
@@ -509,7 +510,7 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
       activeRef.current = null;
       bump();
     };
-  }, [cwd, spawn, loadTranscripts]);
+  }, [cwd, enabled, spawn, loadTranscripts]);
 
   /**
    * Closes a session's process and forgets it.
@@ -806,6 +807,7 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
 
   const resume = useCallback(
     (id: string) => {
+      const title = transcriptsRef.current.find((session) => session.id === id)?.title;
       const live = [...storeRef.current.values()].find(
         (record) => record.state.sessionId === id && record.parked,
       );
@@ -814,15 +816,18 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
         if (activeRef.current !== live.backendId) standDown();
         activeRef.current = live.backendId;
         storeRef.current.set(live.backendId, { ...live, parked: false });
+        if (title) {
+          patchState(live.backendId, (state) => ({ ...state, sessionName: title }));
+        }
         bump();
         handshake(live.backendId);
         return;
       }
 
       standDown();
-      spawn({ resume: id, replay: true, announceInterrupted: true });
+      spawn({ resume: id, replay: true, announceInterrupted: true, title });
     },
-    [handshake, spawn, standDown],
+    [handshake, patchState, spawn, standDown],
   );
 
   const notice = useCallback(
@@ -880,14 +885,21 @@ export function useClaudeChat(cwd: string | null, nodeVersionManager = true): Cl
       modified: Date.now(),
       bytes: entry.state.entries.length,
       preview: firstUserText(entry.state) || "Session in progress",
+      title: entry.state.sessionName ?? undefined,
       live: true,
     }));
+
+  const resumable = [...live, ...transcriptsRef.current];
 
   return {
     state: record?.state ?? EMPTY_STATE,
     status: record?.status ?? "waiting",
     prompt: record?.prompts[0] ?? null,
-    resumable: [...live, ...transcriptsRef.current],
+    resumable,
+    recent: resumable.slice(0, 5),
+    capabilities: CLAUDE_CAPABILITIES,
+    backend: "claude",
+    label: "CLAUDE CODE",
     send,
     unqueue,
     runShell,
