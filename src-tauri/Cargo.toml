@@ -1,6 +1,6 @@
 [package]
 name = "terminice"
-version = "2.0.0"
+version = "2.0.1"
 description = "A chat client for Claude Code and OpenCode"
 authors = ["joshp93"]
 edition = "2021"
