@@ -9,6 +9,7 @@ describe("toolFilePath", () => {
   });
 
   it("accepts the other fields that can name a file", () => {
+    expect(toolFilePath({ filePath: "src/main.ts" })).toBe("src/main.ts");
     expect(toolFilePath({ path: "src/main.ts" })).toBe("src/main.ts");
     expect(toolFilePath({ notebook_path: "notes.ipynb" })).toBe("notes.ipynb");
   });

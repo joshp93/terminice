@@ -386,7 +386,7 @@ export function permissionPrompt(requestId: string, params: Json): PermissionPro
   const input = asRecord(rawInput);
   const content = readToolContent(toolCall.content);
   const detail = oneLine(describeToolUse(name, input ?? {}));
-  const title = toolDescription(toolCall) || detail || name;
+  const title = toolDescription(toolCall, name) || detail || name;
   const body = [describeToolInput(name, input ?? {}), content].filter(Boolean).join("\n\n");
   const choices: PermissionChoice[] = [];
 
@@ -617,7 +617,7 @@ function toolEntry(call: Json): ChatEntry {
     role: "tool",
     toolUseId: toolCallId,
     name,
-    description: toolDescription(call),
+    description: toolDescription(call, name),
     detail: oneLine(describeToolUse(name, input ?? {})),
     input: input
       ? describeToolInput(name, input)
@@ -637,7 +637,7 @@ function mergeTool(entry: Extract<ChatEntry, { role: "tool" }>, call: Json): Cha
   const result = toolResult(entry.name, call);
   return {
     ...entry,
-    description: toolDescription(call) || entry.description,
+    description: toolDescription(call, entry.name) || entry.description,
     detail: input ? oneLine(describeToolUse(entry.name, input)) || entry.detail : entry.detail,
     input: input ? describeToolInput(entry.name, input) : entry.input,
     filePath: toolFile(call, input) ?? entry.filePath,
@@ -676,15 +676,17 @@ function displayToolName(call: Json): string {
  * command, which is a better line than the name beside it.
  *
  * @param call - One `tool_call` or `tool_call_update`.
+ * @param displayName - The display name the card already shows beside the title.
  * @returns The description as one line, or an empty string.
  */
-function toolDescription(call: Json): string {
+function toolDescription(call: Json, displayName: string): string {
   const title = oneLine(asText(call.title));
   if (title.length === 0) return "";
   const lower = title.toLowerCase();
-  const name = asText(call.name).toLowerCase();
-  const kind = asText(call.kind).toLowerCase();
-  return lower === name || lower === kind ? "" : title;
+  const names = [displayName, asText(call.name), asText(call.kind)].map((value) =>
+    value.trim().toLowerCase(),
+  );
+  return names.some((name) => name.length > 0 && lower === name) ? "" : title;
 }
 
 /**

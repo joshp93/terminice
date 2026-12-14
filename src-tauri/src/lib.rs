@@ -75,6 +75,7 @@ pub fn run() {
             opencode::send_opencode_line,
             opencode::close_opencode,
             files::suggest_files,
+            files::warm_file_index,
             sessions::list_sessions,
             sessions::read_session_replay,
             sessions::remember_interrupted,

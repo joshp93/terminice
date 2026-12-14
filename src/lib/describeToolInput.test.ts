@@ -44,9 +44,20 @@ describe("describeToolInput", () => {
       }),
     ).toBe("src/app.ts\n\n--- old\nconst a = 1;\n\n--- new\nconst a = 2;");
     expect(describeToolInput("Read", { path: "src/App.tsx" })).toBe("src/App.tsx");
+    expect(describeToolInput("Read", { filePath: "src/App.tsx" })).toBe("src/App.tsx");
     expect(describeToolInput("Write", { path: "src/app.ts", content: "const a = 1;" })).toBe(
       "src/app.ts\n\nconst a = 1;",
     );
+    expect(describeToolInput("Write", { filePath: "src/app.ts", content: "const a = 1;" })).toBe(
+      "src/app.ts\n\nconst a = 1;",
+    );
+    expect(
+      describeToolInput("Edit", {
+        filePath: "src/app.ts",
+        oldString: "const a = 1;",
+        newString: "const a = 2;",
+      }),
+    ).toBe("src/app.ts\n\n--- old\nconst a = 1;\n\n--- new\nconst a = 2;");
   });
 
   it("shows a search pattern and the path it is limited to", () => {

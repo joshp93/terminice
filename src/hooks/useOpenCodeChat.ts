@@ -33,6 +33,13 @@ import {
 import { capForModel } from "../lib/outputLimits";
 import type { SessionSummary } from "../lib/sessions";
 import { runShellCommand, type ShellEvent, stopShellCommand } from "../lib/shell";
+import {
+  type CachedSuggestions,
+  readSuggestionCache,
+  suggestionCacheKey,
+  writeSuggestionCache,
+} from "../lib/suggestionCache";
+import { suggestionQuery } from "../lib/suggestionQuery";
 import { type ChatState, createChatState } from "../types";
 import { type AgentSession, OPENCODE_CAPABILITIES } from "./agentSession";
 
@@ -109,6 +116,7 @@ export function useOpenCodeChat(
   const storeRef = useRef(new Map<string, SessionRecord>());
   const activeRef = useRef<string | null>(null);
   const cwdRef = useRef<string | null>(null);
+  const suggestionsRef = useRef(new Map<string, CachedSuggestions>());
   const nodeVersionManagerRef = useRef(nodeVersionManager);
   const resumableRef = useRef<SessionSummary[]>([]);
   const pendingRef = useRef(new Map<string, PendingPrompt>());
@@ -514,6 +522,11 @@ export function useOpenCodeChat(
     };
   }, [cwd, enabled, spawn]);
 
+  useEffect(() => {
+    if (cwd === null || cwd.length === 0 || !enabled) return;
+    void invoke("warm_file_index", { cwd }).catch(() => undefined);
+  }, [cwd, enabled]);
+
   const send = useCallback(
     (text: string) => {
       const active = activeRef.current;
@@ -828,7 +841,16 @@ export function useOpenCodeChat(
     const record = active === null ? undefined : storeRef.current.get(active);
     const dir = record?.state.cwd ?? cwdRef.current;
     if (dir === null) return Promise.resolve([]);
-    return invoke<string[]>("suggest_files", { cwd: dir, query }).catch(() => []);
+    const key = suggestionCacheKey(dir, query);
+    const cached = readSuggestionCache(suggestionsRef.current, key, Date.now());
+    if (cached !== null) return Promise.resolve(cached);
+    const normalized = suggestionQuery(query, dir);
+    return invoke<string[]>("suggest_files", { cwd: dir, query: normalized })
+      .then((paths) => {
+        writeSuggestionCache(suggestionsRef.current, key, paths, Date.now());
+        return paths;
+      })
+      .catch(() => []);
   }, []);
 
   const active = activeRef.current;

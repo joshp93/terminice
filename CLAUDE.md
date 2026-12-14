@@ -196,8 +196,11 @@ asks for confirmation before starting a new session in the other service.
   `write`, `shell`, `grep` are normalised in `openCodeProtocol.ts` (`displayToolName`) to
   `Read`, `Edit`, `Write`, `Bash`, `Grep`, which is what the language lookup, the input
   renderers and the permission card key on. An ACP `title` that only repeats the tool's own
-  name is dropped rather than drawn twice; a shell's title becomes the command, which is the
-  one case where it says something the name does not. **An edit's result is the unified
+  name — including the display name resolved from a title-only call — is dropped rather than
+  drawn twice, leaving the input summary as the title; a shell's title becomes the command,
+  which is the one case where it says something the name does not. OpenCode names input files
+  as `filePath`, which the shared input, detail and file-path readers all accept alongside
+  Claude's snake_case keys. **An edit's result is the unified
   patch**, taken from `rawOutput.metadata.files[].patch` rather than from the content blocks:
   the content diff carries no hunk header, so the card would draw it as plain text instead of
   the two-column view. The content diff is the fallback, given a synthetic `@@` line so it is
@@ -768,9 +771,13 @@ asks for confirmation before starting a new session in the other service.
   bounded walk only where git has nothing to say. The command is `async` on purpose — a
   synchronous Tauri command responds inline on WebView2's thread, and walking a home
   directory (which is where a Start-menu launch opens) takes seconds, which Windows treats
-  as a hung window and offers to close. The index is kept for 30 seconds per directory, so
-  the characters that follow the `@` filter a list that already exists instead of walking
-  again, and `AppData` and the other caches are never entered.
+  as a hung window and offers to close. The hook warms the index when the session starts,
+  a query during a rebuild waits on the same build rather than starting another walk, and a
+  stale index is served immediately while one background refresh rebuilds it. Paths and
+  queries are normalized once, so typing filters the cached list instead of re-lowercasing
+  every path, and `AppData` and the other caches are never entered. Claude's CLI index is
+  warmed by an empty `file_suggestions` request after initialize, and both hooks cache
+  fresh lists for a short time so backspacing or retyping a query does not ask again.
 - **Fast mode needs an opt-in, and an organisation can override it anyway.** `/fast` exists
   as a builtin and refuses in an SDK session with `fast_mode_disabled_reason:
   "sdk_opt_in_required"` until the session passes `--settings {"fastMode":true}`; with that,

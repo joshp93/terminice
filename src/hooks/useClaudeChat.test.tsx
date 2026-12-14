@@ -910,10 +910,22 @@ describe("the resume list", () => {
 });
 
 describe("file suggestions", () => {
+  /** The suggestion requests made for actual queries, not the warm-up one. */
+  function queryRequests(): Array<Record<string, unknown>> {
+    return sentRequests("file_suggestions").filter((request) => request.query !== "");
+  }
+
+  it("warms the CLI's index once the session has initialized", async () => {
+    await mount();
+    reply("initialize", {});
+    await waitFor(() => expect(sentRequests("file_suggestions")).toHaveLength(1));
+    expect(sentRequests("file_suggestions")[0]).toMatchObject({ query: "" });
+  });
+
   it("resolves the paths the CLI offers", async () => {
     const view = await mount();
     const promise = view.result.current.suggestFiles("App");
-    await waitFor(() => expect(sentRequests("file_suggestions")).toHaveLength(1));
+    await waitFor(() => expect(queryRequests()).toHaveLength(1));
     reply("file_suggestions", {
       cwd: CWD,
       suggestions: [{ path: `${CWD}\\src\\App.tsx` }],
@@ -925,9 +937,9 @@ describe("file suggestions", () => {
   it("asks for the query in the separators the session's paths use", async () => {
     const view = await mount();
     const promise = view.result.current.suggestFiles("apps/terminice");
-    await waitFor(() => expect(sentRequests("file_suggestions")).toHaveLength(1));
+    await waitFor(() => expect(queryRequests()).toHaveLength(1));
 
-    expect(sentRequests("file_suggestions")[0]).toMatchObject({ query: "apps\\terminice" });
+    expect(queryRequests()[0]).toMatchObject({ query: "apps\\terminice" });
 
     reply("file_suggestions", { cwd: CWD, suggestions: [] });
     await expect(promise).resolves.toEqual([]);
@@ -936,7 +948,7 @@ describe("file suggestions", () => {
   it("resolves empty when the CLI refuses", async () => {
     const view = await mount();
     const promise = view.result.current.suggestFiles("App");
-    await waitFor(() => expect(sentRequests("file_suggestions")).toHaveLength(1));
+    await waitFor(() => expect(queryRequests()).toHaveLength(1));
 
     act(() => {
       sessionChannel().emit({

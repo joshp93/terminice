@@ -1,7 +1,7 @@
 import { asRecord, asText } from "./json";
 
 /** The input fields a tool names the file it works on with. */
-const PATH_FIELDS = ["file_path", "path", "notebook_path"];
+const PATH_FIELDS = ["file_path", "filePath", "path", "notebook_path"];
 
 /**
  * Reads the file a tool call worked on from its input.

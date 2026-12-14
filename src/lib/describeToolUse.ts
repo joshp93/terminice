@@ -27,7 +27,7 @@ export function describeToolUse(name: string, input: unknown): string {
     case "Write":
     case "Edit":
     case "NotebookEdit":
-      return read("file_path", "path", "notebook_path");
+      return read("file_path", "filePath", "path", "notebook_path");
     case "Glob":
     case "Grep":
       return read("pattern");
@@ -39,6 +39,17 @@ export function describeToolUse(name: string, input: unknown): string {
     case "Agent":
       return read("description");
     default:
-      return read("command", "file_path", "notebook_path", "path", "pattern", "url", "query");
+      return read(
+        "command",
+        "file_path",
+        "filePath",
+        "notebook_path",
+        "path",
+        "pattern",
+        "url",
+        "query",
+        "description",
+        "code",
+      );
   }
 }

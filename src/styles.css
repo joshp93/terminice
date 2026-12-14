@@ -344,6 +344,9 @@ body {
   width: max-content;
   min-width: 268px;
   max-width: min(420px, calc(100vw - 28px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   border-radius: 10px;
   border: 1px solid var(--border);

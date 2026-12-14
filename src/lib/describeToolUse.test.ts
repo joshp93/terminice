@@ -14,8 +14,15 @@ describe("describeToolUse", () => {
   it("shows the file path for the file tools", () => {
     for (const name of ["Read", "Write", "Edit"]) {
       expect(describeToolUse(name, { file_path: "src/main.tsx" })).toBe("src/main.tsx");
+      expect(describeToolUse(name, { filePath: "src/main.tsx" })).toBe("src/main.tsx");
       expect(describeToolUse(name, { path: "src/main.tsx" })).toBe("src/main.tsx");
     }
+  });
+
+  it("shows the first line of a code snippet for a script tool", () => {
+    expect(
+      describeToolUse("ctx_execute", { language: "js", code: "const a = 1;\nconst b = 2;" }),
+    ).toBe("const a = 1;");
   });
 
   it("shows a notebook path for NotebookEdit", () => {

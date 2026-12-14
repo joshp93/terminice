@@ -47,6 +47,12 @@ import {
   takeInterrupted,
 } from "../lib/sessions";
 import { runShellCommand, type ShellEvent, stopShellCommand } from "../lib/shell";
+import {
+  type CachedSuggestions,
+  readSuggestionCache,
+  suggestionCacheKey,
+  writeSuggestionCache,
+} from "../lib/suggestionCache";
 import { suggestionQuery } from "../lib/suggestionQuery";
 import { type ChatState, type ClaudeEvent, createChatState } from "../types";
 import { type AgentSession, CLAUDE_CAPABILITIES } from "./agentSession";
@@ -95,6 +101,7 @@ export function useClaudeChat(
   const storeRef = useRef(new Map<string, SessionRecord>());
   const activeRef = useRef<string | null>(null);
   const repliesRef = useRef(new Map<string, (envelope: ControlEnvelope) => void>());
+  const suggestionsRef = useRef(new Map<string, CachedSuggestions>());
   const cwdRef = useRef<string | null>(null);
   const nodeVersionManagerRef = useRef(nodeVersionManager);
   const transcriptsRef = useRef<SessionSummary[]>([]);
@@ -308,6 +315,16 @@ export function useClaudeChat(
             }));
           }
         });
+        const dir = storeRef.current.get(backendId)?.state.cwd ?? cwdRef.current;
+        if (dir !== null) {
+          request(
+            backendId,
+            { subtype: "file_suggestions", query: suggestionQuery("", dir) },
+            () => {
+              // The reply only warms the CLI's file index before the first @ mention.
+            },
+          );
+        }
       });
     },
     [request, patchState, enqueuePrompt, askContext, askMcp],
@@ -862,12 +879,22 @@ export function useClaudeChat(
       if (active === null) return Promise.resolve([]);
       const record = storeRef.current.get(active);
       const dir = record?.state.cwd ?? cwdRef.current;
+      if (dir === null) return Promise.resolve([]);
+      const key = suggestionCacheKey(dir, query);
+      const cached = readSuggestionCache(suggestionsRef.current, key, Date.now());
+      if (cached !== null) return Promise.resolve(cached);
       return new Promise((resolve) => {
         request(
           active,
           { subtype: "file_suggestions", query: suggestionQuery(query, dir) },
           (envelope) => {
-            resolve(envelope.subtype === "error" ? [] : readFileSuggestions(envelope.response));
+            if (envelope.subtype === "error") {
+              resolve([]);
+              return;
+            }
+            const paths = readFileSuggestions(envelope.response);
+            writeSuggestionCache(suggestionsRef.current, key, paths, Date.now());
+            resolve(paths);
           },
         );
       });

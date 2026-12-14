@@ -663,6 +663,44 @@ describe("tool calls from a service that names them its own way", () => {
     expect(tool.input).toBe(`${FILE}\n\nconst a = 1;\n`);
   });
 
+  it("drops a title that repeats the tool name when only the title names the tool", () => {
+    const tool = toolState(
+      {
+        toolCallId: "read-2",
+        title: "read",
+        status: "pending",
+        rawInput: { filePath: FILE },
+      },
+      [{ status: "in_progress" }],
+    );
+
+    expect(tool).toMatchObject({
+      name: "Read",
+      description: "",
+      detail: FILE,
+      filePath: FILE,
+    });
+  });
+
+  it("summarises a script tool from its code instead of repeating its name", () => {
+    const tool = toolState(
+      {
+        toolCallId: "script-1",
+        name: "ctx_execute",
+        title: "ctx_execute",
+        status: "in_progress",
+        rawInput: { language: "javascript", code: "const answer = 42;\nconsole.log(answer);" },
+      },
+      [],
+    );
+
+    expect(tool).toMatchObject({
+      name: "ctx_execute",
+      description: "",
+      detail: "const answer = 42;",
+    });
+  });
+
   it("names the permission card's tool the same way", () => {
     const prompt = permissionPrompt("req-1", {
       sessionId: "s1",
